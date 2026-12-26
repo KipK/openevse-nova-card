@@ -32,7 +32,7 @@ for (const [size, width] of [['narrow', 320], ['narrow', 360], ['narrow', 412], 
       expect(new Set(heights['readonly']).size, JSON.stringify(heights)).toBe(1);
       expect(heights['readonly']![0]).toBeLessThan(heights['commands']![0]!);
       const cut = await page.evaluate(() => [...document.querySelectorAll('openevse-nova-card')].flatMap(card =>
-        [...card.shadowRoot!.querySelectorAll('.tile span, .tile b, .facts dt, .facts dd')].filter(part => part.scrollWidth > part.clientWidth + 1)
+        [...card.shadowRoot!.querySelectorAll('.tile span, .tile b, .facts dt, .facts dd, .head span')].filter(part => part.scrollWidth > part.clientWidth + 1)
           .map(part => part.textContent)));
       expect(cut).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -143,7 +143,7 @@ test('a refused limit puts the slider back', async ({ page }) => {
 
 test('sets and removes a battery limit', async ({ page }) => {
   const card = await open(page, 'all');
-  await card.getByRole('button', { name: /^Limite de charge/ }).click();
+  await card.getByRole('button', { name: /^Limites/ }).click();
   const dialog = card.getByRole('dialog');
   await expect(dialog.getByText('Voiture : 90 %')).toBeVisible();
   await dialog.getByRole('button', { name: 'Énergie' }).click();
@@ -155,9 +155,9 @@ test('sets and removes a battery limit', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Appliquer la limite' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(card.locator('.gauge')).toContainText('64 / 81 %');
-  await card.getByRole('button', { name: /^Limite de charge/ }).click();
+  await card.getByRole('button', { name: /^Limites/ }).click();
   await dialog.getByRole('button', { name: 'Enlever la limite' }).click();
-  await expect(card.getByRole('button', { name: /^Limite de charge/ })).toContainText('Aucune');
+  await expect(card.getByRole('button', { name: /^Limites/ })).toContainText('Aucune');
   expect(await calls(page)).toEqual([['set_value', { value: 81 }], ['press', {}]]);
 });
 
@@ -177,13 +177,20 @@ test('changes the mode, and starts then stops a Boost', async ({ page }) => {
 
 test('sets a temporary limit with two sliders', async ({ page }) => {
   const card = await open(page, 'charging');
-  await card.getByRole('button', { name: 'Détails' }).click();
-  await card.getByRole('button', { name: 'Limite temporaire' }).click();
+  await card.getByRole('button', { name: /^Limites/ }).click();
+  await card.getByRole('button', { name: /^Réduire le courant/ }).click();
   await expect(card.getByRole('dialog').getByRole('slider')).toHaveCount(2);
   for (let i = 0; i < 3; i++) await card.getByRole('button', { name: 'Diminuer : Courant' }).click();
   await card.getByRole('button', { name: 'Appliquer la limite' }).click();
-  await expect(card.locator('.reason')).toHaveText('Limite temporaire de 8 A, encore 2 h.');
+  await expect(card.locator('.reason')).toHaveText('Courant réduit à 8 A, encore 2 h.');
   expect(await calls(page)).toEqual([['set_value', { value: '8000 7200' }]]);
+  const tile = card.getByRole('button', { name: /^Limites/ });
+  await expect(tile).toContainText('8 A · 2 h');
+  // It opens on the limit in force, and removes that one only.
+  await tile.click();
+  await expect(card.getByRole('button', { name: /^Réduire le courant/ })).toHaveAttribute('aria-pressed', 'true');
+  await card.getByRole('button', { name: 'Enlever la limite' }).click();
+  await expect(tile).toContainText('Aucune');
 });
 
 test('follows options that come and go, and closes a window that lost its subject', async ({ page }) => {
@@ -198,6 +205,15 @@ test('follows options that come and go, and closes a window that lost its subjec
   await expect(card.getByRole('button', { name: 'Boost' })).toBeVisible();
   await expect(card.getByRole('dialog')).toHaveCount(0);
 });
+
+for (const [width, height] of [[1366, 650], [1920, 950]] as const) {
+  test(`all the details fit without scrolling, ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const card = await open(page, 'all');
+    await card.getByRole('button', { name: 'Détails' }).click();
+    expect(await card.getByRole('dialog').evaluate(dialog => [dialog.scrollHeight - dialog.clientHeight, dialog.scrollWidth - dialog.clientWidth])).toEqual([0, 0]);
+  });
+}
 
 test('Escape closes the window and gives the focus back', async ({ page }) => {
   const card = await open(page, 'charging');
@@ -264,7 +280,7 @@ for (const theme of ['light', 'dark']) {
     });
     expect(await run()).toEqual([]);
     const card = page.locator('openevse-nova-card').nth(4);
-    for (const name of ['Détails', /^Limite de charge/, /^Mode/]) {
+    for (const name of ['Détails', /^Limites/, /^Mode/]) {
       await card.getByRole('button', { name }).first().click();
       expect(await run()).toEqual([]);
       await card.getByRole('button', { name: 'Fermer' }).click();

@@ -2,7 +2,7 @@
 import {
   mdiAlertOctagonOutline, mdiAlertOutline, mdiBatteryCharging60, mdiCalendarClock, mdiCarElectric, mdiClockOutline, mdiClose, mdiCurrentAc,
   mdiDotsHorizontal, mdiEvStation, mdiFlagCheckered, mdiHomeLightningBoltOutline, mdiLanDisconnect, mdiLightningBolt, mdiMapMarkerDistance,
-  mdiPause, mdiPauseCircleOutline, mdiPlay, mdiPower, mdiPowerPlugOffOutline, mdiRocketLaunch, mdiStop, mdiTimerOutline,
+  mdiPause, mdiPauseCircleOutline, mdiPlay, mdiPower, mdiPowerPlug, mdiPowerPlugOffOutline, mdiRocketLaunch, mdiStop, mdiTimerOutline, mdiTimerSand,
   mdiWhiteBalanceSunny, mdiWifiOff,
 } from '@mdi/js';
 import { html, type TemplateResult } from 'lit';
@@ -13,6 +13,7 @@ const PATHS = {
   reached: mdiFlagCheckered, shedding: mdiHomeLightningBoltOutline, fault: mdiAlertOctagonOutline, link: mdiLanDisconnect, offline: mdiWifiOff,
   normal: mdiLightningBolt, off: mdiPower, solar: mdiWhiteBalanceSunny, scheduled: mdiCalendarClock, boost: mdiRocketLaunch,
   energy: mdiLightningBolt, time: mdiTimerOutline, current: mdiCurrentAc, soc: mdiBatteryCharging60, range: mdiMapMarkerDistance, limit: mdiFlagCheckered,
+  slow: mdiTimerSand, plugged: mdiPowerPlug,
   pause: mdiPause, resume: mdiPlay, stop: mdiStop,
 } as const;
 export type IconName = keyof typeof PATHS;

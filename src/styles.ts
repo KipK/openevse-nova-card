@@ -25,7 +25,7 @@ export const styles = css`
   .label { font-size: 13px; color: var(--muted); }
 
   .body { display: flex; flex-direction: column; min-height: 480px; }
-  .body.readonly { min-height: 344px; }
+  .body.readonly { min-height: 370px; }
   .left { flex: 1; display: flex; flex-direction: column; }
 
   .state { position: relative; isolation: isolate; flex: 1; display: flex; flex-direction: column; padding: 4px 14px 12px; background: var(--rest); }
@@ -40,7 +40,10 @@ export const styles = css`
   .fill { background: var(--fill); }
   .mark { border-inline-end: 2px dashed currentColor; opacity: .75; inset-block-end: 62px; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
-  .head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .head span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plug { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-inline-end: auto; padding: 2px 10px 2px 7px; border: 1.5px solid currentColor; border-radius: 99px; font-size: 13px; font-weight: 650; }
+  .plug.out { border-style: dashed; font-weight: 500; }
+  .plug svg { width: 16px; height: 16px; }
   .icon { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; height: 44px; margin-inline-end: -10px; padding: 0 8px; border: 0; background: none; font-weight: 700; }
   svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
   .label svg, .gauge svg { width: 15px; height: 15px; margin-inline-end: 4px; vertical-align: -3px; }
@@ -94,6 +97,7 @@ export const styles = css`
     .tile { gap: 5px; padding-inline: 7px 2px; }
     .tile svg { width: 18px; height: 18px; }
     .tile span { font-size: 12px; letter-spacing: -.025em; }
+    .tile b { font-size: 14px; letter-spacing: -.03em; }
   }
   /* No room for both: the words stay. */
   @container (max-width: 300px) {
@@ -119,6 +123,10 @@ export const styles = css`
   .choices.list button { justify-content: start; gap: 14px; padding: 8px 14px; text-align: start; }
   .choices small { display: block; font-size: 13px; font-weight: 500; }
   .choices button[aria-pressed='true'] { background: var(--ink); color: var(--card-background-color, #fffefa); border-color: var(--ink); }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
+  .tabs button { min-height: 54px; padding: 4px 4px 8px; border: 0; border-bottom: 3px solid transparent; background: none; text-align: start; font-weight: 650; line-height: 1.25; color: var(--muted); }
+  .tabs button[aria-pressed='true'] { border-color: currentColor; color: var(--ink); }
+  .tabs small { display: block; font-size: 13px; font-weight: 500; }
   .note { font-size: 14px; color: var(--muted); }
   section h4 { margin: 0 0 2px; font-size: 14px; }
   section dl { display: grid; grid-template-columns: 1fr auto; }
@@ -129,6 +137,18 @@ export const styles = css`
   section li { padding: 5px 0; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+  /* All the values without scrolling: in columns, and more of them on a low screen. */
+  @media (min-width: 800px) {
+    dialog.details { width: min(100% - 48px, 820px); max-height: 94vh; font-size: 14px; }
+    .details .panel { display: block; columns: 2; column-gap: 32px; column-rule: 1px solid var(--line); padding-bottom: 8px; }
+    .details section { break-inside: avoid; margin-bottom: 10px; }
+    .details :is(dt, dd) { padding-block: 3px; }
+    .details li { padding-block: 2px; }
+  }
+  @media (min-width: 1100px) and (max-height: 760px) {
+    dialog.details { width: 1060px; }
+    .details .panel { columns: 3; }
+  }
   @media (max-width: 600px) {
     dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; }
   }

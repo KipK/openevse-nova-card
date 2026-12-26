@@ -28,5 +28,11 @@ export const scenarios: Scenario[] = [
   { id: 'readonly', name: 'Lecture seule', options: { commands: false, soc: true } },
   { id: 'readonly-all', name: 'Lecture seule, limitée', options: { ...all, commands: false },
     values: { limited_by: 'load_shedding', permitted_current: 9, current: 8.8, power: 2094, shedding_state: 'fallback', shedding_reason: 'input_stale', session_limit_kind: 'range', session_limit_range: 300 } },
+  { id: 'readonly-limits', name: 'Lecture seule, deux limites', options: { commands: false, soc: true },
+    values: { session_limit_kind: 'soc', session_limit_soc: 80, temporary_limit: 8, temporary_limit_left: 4800, limited_by: 'user', permitted_current: 8, current: 7.8, power: 1856 } },
+  { id: 'limits', name: 'Deux limites', values: { session_limit_kind: 'energy', session_limit_energy: 10, session_limit_energy_used: 6.4,
+    temporary_limit: 8, temporary_limit_left: 4800, limited_by: 'user', permitted_current: 8, current: 7.8, power: 1856 } },
+  { id: 'solar-unplugged', name: 'Solaire, voiture débranchée', options: { solar: true }, values: { ...paused, charging_mode: 'solar', solar_state: 'waiting', limited_by: 'solar',
+    permitted_current: 0, solar_current: 0, pause_reason: 'gate', closed_gates: 'below_minimum', vehicle_connected: false, session_energy: 0, session_charge_time: 0 } },
   { id: 'unplugged', name: 'Voiture débranchée', values: { status: 'disconnected', charging: false, vehicle_connected: false, current: 0, power: 0, session_energy: 0, session_charge_time: 0 } },
 ];

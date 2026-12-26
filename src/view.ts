@@ -14,6 +14,8 @@ export interface View {
   tone: Tone;
   title: string;
   reason: string;
+  /** Whether a car is plugged in; null when Nova does not know. */
+  plugged: boolean | null;
   /** W, while the car takes power. */
   powerW: number | null;
   gauge: { icon: IconName; percent: number | null; mark: number | null; label: string; text: string } | null;
@@ -25,13 +27,16 @@ export interface View {
   ampRange: Range | null;
   mode: string | null;
   modes: string[];
-  limit: { kind: LimitKind; text: string; reached: boolean } | null;
-  /** False while Nova does not say whether a limit is in force. */
-  limitKnown: boolean;
-  limitIcon: IconName;
+  /** The limit that stops the charge: `target` alone, or with the progress in `text`. */
+  limit: { kind: LimitKind; target: string; text: string; reached: boolean } | null;
+  /** The current lowered for a while. */
+  slow: { amps: number; text: string } | null;
+  /** What the tile of both limits says. */
+  limitsText: string;
+  limitsIcon: IconName;
   limitKinds: LimitKind[];
   canClearLimit: boolean;
-  canSetTemporary: boolean;
+  canSlow: boolean;
   main: MainAction | 'stopping' | null;
   boost: 'offer' | 'on' | null;
   boostLeft: string;
@@ -50,8 +55,8 @@ const NEEDS_INSTALLER = ['no_source', 'input_missing', 'settings_unreadable'];
 
 const EMPTY: View = {
   scene: 'charging',
-  tone: 'idle', title: '', reason: '', powerW: null, gauge: null, facts: null, chosenA: null, allowedA: null, ampRange: null,
-  mode: null, modes: [], limit: null, limitKnown: false, limitIcon: 'limit', limitKinds: [], canClearLimit: false, canSetTemporary: false,
+  tone: 'idle', title: '', reason: '', plugged: null, powerW: null, gauge: null, facts: null, chosenA: null, allowedA: null, ampRange: null,
+  mode: null, modes: [], limit: null, slow: null, limitsText: '', limitsIcon: 'limit', limitKinds: [], canClearLimit: false, canSlow: false,
   main: null, boost: null, boostLeft: '', boostFirst: false, alerts: 0, ticking: false,
 };
 
@@ -78,7 +83,7 @@ export function carRange(reader: Reader): { value: number; unit: string } | null
   return { value: Math.round(km / factor(unit)), unit };
 }
 
-function limitInForce(reader: Reader, texts: Texts): (NonNullable<View['limit']> & { target: string; percent: number | null; value: number }) | null {
+function limitInForce(reader: Reader, texts: Texts): (NonNullable<View['limit']> & { percent: number | null; value: number }) | null {
   const kind = reader.code('session_limit_kind');
   if (kind === null || !Object.hasOwn(LIMIT_KEYS, kind)) return null;
   const known = kind as LimitKind;
@@ -145,9 +150,9 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
       time: known(reader.number('session_charge_time'), value => texts.duration(value)),
       current: known(reader.number('current'), value => `${texts.number(value, 1, 1)} A`),
     },
-    limit: limit && { kind: limit.kind, text: limit.text, reached: limit.reached },
-    limitKnown: reader.code('session_limit_kind') !== null,
-    limitIcon: limit?.kind ?? (reader.number('vehicle_soc') === null ? 'limit' : 'soc'),
+    plugged: live ? connected : null,
+    limit: limit && { kind: limit.kind, target: limit.target, text: limit.text, reached: limit.reached },
+    slow: temporary > 0 ? slowed() : null,
     powerW: status === 'charging' ? reader.number('power') : null,
   };
 
@@ -157,7 +162,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     view.limitKinds = (Object.keys(LIMIT_KEYS) as LimitKind[]).filter(kind => reader.range(LIMIT_KEYS[kind]) !== null
       && (kind !== 'soc' || reader.number('vehicle_soc') !== null) && (kind !== 'range' || reader.number('vehicle_range') !== null));
     view.canClearLimit = limit !== null && reader.writable('clear_session_limit', 'button');
-    view.canSetTemporary = view.ampRange !== null && reader.writable('temporary_limit_command', 'text');
+    view.canSlow = view.ampRange !== null && reader.writable('temporary_limit_command', 'text');
     if (accepts) view.main = mainAction();
     if (view.modes.length === 0 && view.main === 'normal') view.main = null;
     if (boostOn) {
@@ -178,11 +183,33 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   view.reason = said.reason;
   view.tone = said.tone;
   view.scene = scene();
+  view.limitsText = limitsText();
+  view.limitsIcon = limitsIcon();
   view.ticking = resumeIn > 0 || solarState === 'holding';
   return view;
 
   function known(value: number | null, format: (value: number) => string): string {
     return value === null ? '—' : format(value);
+  }
+
+  function slowed(): View['slow'] {
+    const left = reader.left('temporary_limit_left');
+    const current = texts.amps(temporary);
+    return { amps: temporary, text: left === null ? current : t('detail.temporary_value', { current, time: texts.left(left) }) };
+  }
+
+  function limitsText(): string {
+    const left = reader.left('temporary_limit_left');
+    if (view.limit && view.slow) return `${view.limit.target} · ${texts.amps(temporary)}`;
+    if (view.limit) return view.limit.text;
+    if (view.slow) return left === null ? texts.amps(temporary) : `${texts.amps(temporary)} · ${texts.left(left)}`;
+    return reader.code('session_limit_kind') === null ? '—' : t('tile.none');
+  }
+
+  function limitsIcon(): IconName {
+    if (view.limit) return view.limit.kind;
+    if (view.slow) return 'slow';
+    return reader.number('vehicle_soc') === null ? 'limit' : 'soc';
   }
 
   function mainAction(): View['main'] {
@@ -214,8 +241,9 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   function scene(): IconName {
     if (!live) return 'link';
     if (status === 'fault') return 'fault';
-    if (status === 'disabled' || (mode === 'off' && status !== 'charging')) return 'off';
-    if (status === 'disconnected') return 'unplugged';
+    if (status === 'disabled') return 'off';
+    if (status === 'disconnected' || (connected === false && status !== 'charging')) return 'unplugged';
+    if (mode === 'off' && status !== 'charging') return 'off';
     if (reached) return 'reached';
     if (paused === 'user_pause' || paused === 'external') return 'paused';
     if (resumeIn > 0 || waitsForSlot) return 'waiting';

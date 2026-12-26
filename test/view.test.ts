@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { Options, Values } from '../demo/fake-hass.ts';
 import { scenarios } from '../demo/scenarios.ts';
 import { buildDetails } from '../src/details.ts';
-import { setup } from './helpers.ts';
+import { plain, setup } from './helpers.ts';
 
 const scenario = (id: string) => {
   const { options, values } = scenarios.find(one => one.id === id)!;
@@ -34,7 +35,7 @@ describe('state line', () => {
 
   it.each([
     [{ limited_by: 'cable', permitted_current: 10 }, 'Le câble limite la charge à 10 A.'],
-    [{ limited_by: 'user', permitted_current: 8, temporary_limit: 8, temporary_limit_left: 7200 }, 'Limite temporaire de 8 A, encore 2 h.'],
+    [{ limited_by: 'user', permitted_current: 8, temporary_limit: 8, temporary_limit_left: 7200 }, 'Courant réduit à 8 A, encore 2 h.'],
     [{ limited_by: 'new_cap', permitted_current: 8 }, 'Courant limité à 8 A.'],
     [{ ...paused, pause_reason: 'min_off_time', resume_in: 20 }, 'Reprise dans 20 s.'],
     [{ ...paused, pause_reason: 'gate', closed_gates: 'firmware_update' }, 'Mise à jour du firmware en cours.'],
@@ -150,11 +151,11 @@ describe('gauge and limits', () => {
 describe('read-only and settings', () => {
   it('has no control at all without commands', async () => {
     const view = await (await scenario('readonly-all')).view();
-    expect([view.ampRange, view.modes, view.limitKinds, view.canClearLimit, view.canSetTemporary, view.main, view.boost]).toEqual([null, [], [], false, false, null, null]);
+    expect([view.ampRange, view.modes, view.limitKinds, view.canClearLimit, view.canSlow, view.main, view.boost]).toEqual([null, [], [], false, false, null, null]);
   });
   it('has no slider under 6 A of installer maximum', async () => {
     const view = await (await setup({ maxA: 5 }, { current_limit: 5, permitted_current: 5 })).view();
-    expect([view.ampRange, view.canSetTemporary, view.main]).toEqual([null, false, 'pause']);
+    expect([view.ampRange, view.canSlow, view.main]).toEqual([null, false, 'pause']);
   });
   it('offers Boost only where there is something to pass over', async () => {
     const { charger, view } = await setup({ solar: true });
@@ -190,11 +191,35 @@ it('each state has its picture', async () => {
   })));
   expect(scenes).toEqual({
     charging: 'charging', paused: 'paused', shedding: 'shedding', schedule: 'waiting', all: 'solar', battery: 'charging', reached: 'reached', energy: 'charging',
-    boost: 'boost', refused: 'paused', fault: 'fault', link: 'link', offline: 'offline', readonly: 'charging', 'readonly-all': 'shedding', unplugged: 'unplugged',
+    boost: 'boost', refused: 'paused', fault: 'fault', link: 'link', offline: 'offline', readonly: 'charging', 'readonly-all': 'shedding', 'readonly-limits': 'charging', limits: 'charging', 'solar-unplugged': 'unplugged', unplugged: 'unplugged',
   });
 });
 
 it('a temporary limit above the chosen one is not the reason', async () => {
   const { view } = await setup({}, { current_limit: 10, permitted_current: 10, temporary_limit: 12, temporary_limit_left: 600, limited_by: 'user' });
   expect((await view()).reason).toBe('');
+});
+
+it.each<[string, Options, Values, string, string]>([
+  ['none', {}, {}, 'Aucune', 'limit'],
+  ['a stop', { soc: true }, { session_limit_kind: 'soc', session_limit_soc: 80 }, '64 / 80 %', 'soc'],
+  ['a lowered current', {}, { temporary_limit: 8, temporary_limit_left: 4800 }, '8 A · 1 h 20', 'slow'],
+  ['both', { soc: true }, { session_limit_kind: 'soc', session_limit_soc: 80, temporary_limit: 8, temporary_limit_left: 4800 }, '80 % · 8 A', 'soc'],
+  ['not known', {}, { session_limit_kind: null }, '—', 'limit'],
+])('the tile of the limits: %s', async (_, options, values, text, icon) => {
+  const { view } = await setup(options, values);
+  const { limitsText, limitsIcon } = await view();
+  expect([plain(limitsText), limitsIcon]).toEqual([text, icon]);
+});
+
+it.each(['normal', 'solar', 'scheduled', 'off'])('shows that no car is plugged in, in mode %s', async mode => {
+  const { charger, home, view } = await setup({ solar: true, schedule: true }, { status: 'paused', charging_mode: mode, vehicle_connected: false, pause_reason: 'gate', closed_gates: 'below_minimum' });
+  expect(await view()).toMatchObject({ plugged: false, scene: 'unplugged' });
+  charger.set({ vehicle_connected: true });
+  expect((await view()).plugged).toBe(true);
+  charger.set({ vehicle_connected: null });
+  expect((await view()).plugged).toBeNull();
+  charger.online = false;
+  home.publish();
+  expect((await view()).plugged).toBeNull();
 });

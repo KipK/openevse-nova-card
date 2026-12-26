@@ -54,6 +54,9 @@ All pictures show made-up values.
     <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/state-fault.png" alt="Charger fault: red, warning sign" width="250"><br>Charger fault</td>
     <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/state-offline.png" alt="Charger offline: grey, no signal" width="250"><br>Charger offline</td>
   </tr>
+  <tr>
+    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/state-solar-unplugged.png" alt="Solar mode, no car: blue, crossed-out plug, the badge says Unplugged" width="250"><br>Solar mode, no car</td>
+  </tr>
 </table>
 
 ### Read-only
@@ -66,11 +69,15 @@ Without **Accept commands** in Nova, the card is smaller and has no controls.
 
 <table>
   <tr>
+    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/window-limit.png" alt="Window of the limits, to stop at an energy, a time, a battery level or a range" width="250"><br>Limits: stop charging</td>
+    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/window-current.png" alt="Window of the limits, to lower the current for a while" width="250"><br>Limits: lower the current</td>
     <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/window-mode.png" alt="Window to choose the charging mode" width="250"><br>Charging mode</td>
-    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/window-limit.png" alt="Window to set a charge limit" width="250"><br>Charge limit</td>
-    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/window-details.png" alt="Window with all the values" width="250"><br>Details</td>
   </tr>
 </table>
+
+The details, in columns on a computer:
+
+<img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/window-details.png" alt="Window with all the values, in columns" width="760">
 
 ## Development
 

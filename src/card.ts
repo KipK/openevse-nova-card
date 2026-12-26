@@ -18,7 +18,8 @@ const KEY_DELAY_MS = 900;
 const TEMPORARY_MINUTES: Range = { min: 5, max: 1440, step: 5, unit: 'min' };
 
 interface CardConfig { type: string; device_id?: string }
-type Dialog = 'mode' | 'boost' | 'limit' | 'temporary' | 'details';
+type Dialog = 'mode' | 'boost' | 'limits' | 'details';
+type LimitTab = 'stop' | 'slow';
 
 const MAIN_CONTROLS = {
   pause: 'pause', stay_paused: 'pause', resume: 'resume', resume_unlimited: 'resume', normal: 'mode', stopping: 'mode',
@@ -30,6 +31,7 @@ const MAIN_ICONS = {
 
 const withoutFigures = (text: string) => text.replace(/\d/g, '');
 
+const canStop = (view: View) => view.limitKinds.length > 0 || view.canClearLimit;
 const clamp = (value: number, { min, max, step }: Range) => Math.min(max, Math.max(min, Math.round(value / step) * step));
 
 export class NovaCard extends LitElement {
@@ -40,6 +42,7 @@ export class NovaCard extends LitElement {
     dialog: { state: true },
     drafts: { state: true },
     limitKind: { state: true },
+    limitTab: { state: true },
   };
 
   hass?: Hass;
@@ -48,6 +51,7 @@ export class NovaCard extends LitElement {
   /** Values that the user moves, until they are sent or the window closes. */
   private drafts: Record<string, number> = {};
   private limitKind: LimitKind | null = null;
+  private limitTab: LimitTab | null = null;
 
   private readonly tracker = new EntityTracker(() => this.requestUpdate());
   private readonly runner = new CommandRunner(() => this.requestUpdate());
@@ -224,6 +228,8 @@ export class NovaCard extends LitElement {
               <div class="scene ${gauge ? '' : 'large'}">${icon(view.scene)}</div>
               <div class="head">
                 <span>${name}</span>
+                ${view.plugged === null ? nothing : html`<span class="plug ${view.plugged ? '' : 'out'}">
+                  ${icon(view.plugged ? 'plugged' : 'unplugged')}${texts.t(view.plugged ? 'plug.in' : 'plug.out')}</span>`}
                 ${view.facts ? html`
                   <button class="icon" aria-haspopup="dialog" @click=${() => this.open('details')}
                     aria-label=${texts.t('dialog.details') + (view.alerts ? `, ${this.alerts(view.alerts)}` : '')}>
@@ -251,7 +257,7 @@ export class NovaCard extends LitElement {
           ${controls}
         </div>
         ${dialog ? html`
-          <dialog aria-labelledby="title" @close=${this.close} @click=${this.onBackdrop}>
+          <dialog class=${this.dialog!} aria-labelledby="title" @close=${this.close} @click=${this.onBackdrop}>
             <div class="bar">
               <h3 id="title">${texts.t(`dialog.${this.dialog!}`)}</h3>
               <button class="icon" aria-label=${texts.t('dialog.close')} @click=${this.close}>${icon('close')}</button>
@@ -273,17 +279,18 @@ export class NovaCard extends LitElement {
       const rows = [[texts.t('amp.chosen'), chosen]];
       if (view.mode !== null) rows.push([texts.t('tile.mode'), modeName(texts, view.mode)]);
       if (view.limit) rows.push([texts.t('tile.limit'), view.limit.text]);
+      if (view.slow) rows.push([texts.t('detail.temporary'), view.slow.text]);
       return html`<dl class="controls rows num">${rows.map(([label, value]) => html`<div class="top"><dt class="label">${label}</dt><dd>${value}</dd></div>`)}</dl>`;
     }
     const { ampRange, main, boost } = view;
     const mode = view.modes.length > 0 && view.mode !== null;
-    const limit = view.limitKinds.length > 0 || view.canClearLimit;
-    if (!ampRange && !mode && !limit && !main && !boost) return nothing;
+    const limits = canStop(view) || view.canSlow;
+    if (!ampRange && !mode && !limits && !main && !boost) return nothing;
     return html`<div class="controls">
       ${ampRange && this.canSetAmps ? this.renderAmps(view, ampRange) : html`<div class="pair">${this.tile(texts.t('amp.chosen'), chosen)}</div>`}
       <div class="pair">
         ${mode ? this.tile(texts.t('tile.mode'), modeName(texts, view.mode!), { dialog: 'mode', icon: modeIcon(view.mode!) }) : nothing}
-        ${limit ? this.tile(texts.t('tile.limit'), view.limit?.text ?? (view.limitKnown ? texts.t('tile.none') : '—'), { dialog: 'limit', icon: view.limitIcon }) : nothing}
+        ${limits ? this.tile(texts.t('tile.limits'), view.limitsText, { dialog: 'limits', icon: view.limitsIcon }) : nothing}
       </div>
       ${main || boost ? html`<div class="pair">
         ${main ? html`<button class="action ${view.boostFirst ? '' : 'go'}" ?disabled=${main === 'stopping' || this.runner.busy(MAIN_CONTROLS[main])}
@@ -372,6 +379,7 @@ export class NovaCard extends LitElement {
   private open(dialog: Dialog): void {
     this.drafts = {};
     this.limitKind = null;
+    this.limitTab = null;
     this.dialog = dialog;
   }
 
@@ -386,11 +394,10 @@ export class NovaCard extends LitElement {
 
   private renderDialog(dialog: Dialog, view: View): TemplateResult | null {
     switch (dialog) {
-      case 'details': return view.facts ? this.renderDetails(view) : null;
+      case 'details': return view.facts ? this.renderDetails() : null;
       case 'mode': return view.modes.length ? this.renderModes(view) : null;
       case 'boost': return view.boost === 'offer' ? this.renderBoost(view) : null;
-      case 'limit': return view.limitKinds.length || view.canClearLimit ? this.renderLimit(view) : null;
-      case 'temporary': return view.canSetTemporary ? this.renderTemporary(view) : null;
+      case 'limits': return canStop(view) || view.canSlow ? this.renderLimits(view) : null;
     }
   }
 
@@ -441,15 +448,30 @@ export class NovaCard extends LitElement {
       </div>`;
   }
 
-  private renderLimit(view: View): TemplateResult {
+  /** One window for the limit that stops the charge and for the one that lowers the current: both can be in force. */
+  private renderLimits(view: View): TemplateResult {
+    const { texts } = this;
+    const tabs: { id: LimitTab; now: string | undefined }[] = [];
+    if (canStop(view)) tabs.push({ id: 'stop', now: this.reader!.has('session_limit_kind') && this.reader!.code('session_limit_kind') === null ? '—' : view.limit?.target });
+    if (view.canSlow) tabs.push({ id: 'slow', now: view.slow?.text });
+    const wanted = this.limitTab ?? (view.slow && !view.limit ? 'slow' : 'stop');
+    const shown = (tabs.find(({ id }) => id === wanted) ?? tabs[0]!).id;
+    return html`
+      <div class="tabs" role="group" aria-label=${texts.t('limits.choose')}>
+        ${tabs.map(({ id, now }) => html`<button aria-pressed=${id === shown ? 'true' : 'false'} @click=${() => { this.limitTab = id; }}>
+          ${texts.t(`limits.${id}`)}<small class="num">${now ?? texts.t('tile.none')}</small></button>`)}
+      </div>
+      ${shown === 'stop' ? this.renderStop(view) : this.renderSlow(view)}`;
+  }
+
+  private renderStop(view: View): TemplateResult {
     const { texts } = this;
     const reader = this.reader!;
     const kinds = view.limitKinds;
     const kind = [this.limitKind, view.limit?.kind].find(one => one && kinds.includes(one)) ?? kinds[0];
     const remove = view.canClearLimit
       ? html`<button class="action" ?disabled=${this.runner.busy('limit')} @click=${() => this.send({ kind: 'clear_limit' })}>${texts.t('limit.remove')}</button>` : nothing;
-    const now = view.limit ? html`<p class="note">${texts.t('limit.now', { value: view.limit.text })}</p>` : nothing;
-    if (!kind) return html`${now}<div class="pair">${remove}</div>`;
+    if (!kind) return html`<div class="pair">${remove}</div>`;
     const key = LIMIT_KEYS[kind];
     const entity = reader.range(key)!;
     const range = { ...entity, min: floor(kind, entity.min, entity.step, entity.unit) };
@@ -459,7 +481,6 @@ export class NovaCard extends LitElement {
     const carText = car === null ? '' : `${texts.number(car)} %`;
     const value = this.picked(kind, range, start);
     return html`
-      ${now}
       <div class="choices" role="group" aria-label=${texts.t('limit.kind')}>
         ${kinds.map(one => html`<button aria-pressed=${one === kind ? 'true' : 'false'} @click=${() => { this.limitKind = one; }}>${icon(one)}${texts.t(`limit.${one}`)}</button>`)}
       </div>
@@ -474,29 +495,23 @@ export class NovaCard extends LitElement {
       </div>`;
   }
 
-  private renderTemporary(view: View): TemplateResult {
+  private renderSlow(view: View): TemplateResult {
     const { texts } = this;
     const amps = view.ampRange!;
-    const start = (amps.min + amps.max) / 2;
-    const current = this.reader!.number('temporary_limit') ?? 0;
-    const active = current > 0;
-    const left = this.reader!.left('temporary_limit_left');
-    const inForce = left === null ? texts.amps(current)
-      : texts.t('detail.temporary_value', { current: texts.amps(current), time: texts.left(left) });
+    const start = view.slow ? view.slow.amps / factor(amps.unit) : (amps.min + amps.max) / 2;
     return html`
-      ${active ? html`<p class="note">${texts.t('limit.now', { value: inForce })}</p>` : nothing}
       ${this.renderAmount('temporary', texts.t('limit.current'), amps, start, value => `${texts.number(value, 1)} ${amps.unit}`)}
       ${this.renderAmount('minutes', texts.t('limit.duration'), TEMPORARY_MINUTES, 120, value => texts.duration(value * 60))}
       <div class="pair">
         <button class="action go" ?disabled=${this.runner.busy('temporary')} @click=${() => this.send({
           kind: 'temporary', amps: this.picked('temporary', amps, start) * factor(amps.unit), seconds: this.picked('minutes', TEMPORARY_MINUTES, 120) * 60,
         })}>${texts.t('limit.apply')}</button>
-        ${active ? html`<button class="action" ?disabled=${this.runner.busy('temporary')}
+        ${view.slow ? html`<button class="action" ?disabled=${this.runner.busy('temporary')}
           @click=${() => this.send({ kind: 'clear_temporary' })}>${texts.t('limit.remove')}</button>` : nothing}
       </div>`;
   }
 
-  private renderDetails(view: View): TemplateResult {
+  private renderDetails(): TemplateResult {
     const { texts } = this;
     return html`
       ${buildDetails(this.reader!, texts).map(section => html`<section>
@@ -504,8 +519,7 @@ export class NovaCard extends LitElement {
         ${section.items?.length ? html`<ul class="num">${section.items.map(item => html`<li>${item}</li>`)}</ul>` : nothing}
         ${section.rows.length ? html`<dl class="num">${section.rows.map(([label, value]) => html`<dt>${label}</dt><dd>${value}</dd>`)}</dl>` : nothing}
         ${section.note ? html`<p class="note">${section.note}</p>` : nothing}
-      </section>`)}
-      ${view.canSetTemporary ? html`<button class="action" aria-haspopup="dialog" @click=${() => this.open('temporary')}>${texts.t('dialog.temporary')}</button>` : nothing}`;
+      </section>`)}`;
   }
 }
 

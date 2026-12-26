@@ -34,9 +34,19 @@ For two chargers, add two cards.
 - **The colour**: green, the car is charging; blue, charging waits or is paused; orange, something limits or blocks charging; red, a problem. The large picture behind repeats the state: a crossed-out plug when no car is connected, a sun when charging on solar, a clock when charging waits.
 - **The fill** shows the car battery if Nova knows it, otherwise the progress of the charge limit. The dashed line is the battery limit that you chose.
 - **Chosen limit** is your setting. **Allowed** is what Nova permits right now, if that is less. **Measured** is what the car really takes. Example: you chose 16 A, but load shedding only allows 9.
-- **•••** opens the details: car, house, solar, schedule. A temporary current limit is set there too.
+- **•••** opens the details: car, house, solar, schedule.
+- **Plugged in** or **Unplugged**, next to the name, says whether the car is plugged in, whatever the mode.
 
 After a command, the card says that it is asked for until the charger confirms. If the charger refuses, the card says why. It never sends a command again by itself.
+
+## Set a limit
+
+Select **Limits**. Both kinds can be used at the same time:
+
+- **Stop charging** at an energy, a time, a battery level or a range. Example: stop at 80%.
+- **Lower the current** for a while. Example: 8 A for 2 hours, while you cook. Your chosen limit then comes back.
+
+The tile shows what is in force: "80 % · 8 A" means stop at 80% and current lowered to 8 A.
 
 ## Common problems
 

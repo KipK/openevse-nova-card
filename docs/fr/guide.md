@@ -34,9 +34,19 @@ Pour deux bornes, ajoutez deux cartes.
 - **La couleur** : vert, la voiture charge ; bleu, la charge attend ou est en pause ; orange, quelque chose limite ou bloque la charge ; rouge, un problème. La grande icône en fond rappelle l’état : prise barrée si la voiture est débranchée, soleil en charge solaire, horloge si la charge attend.
 - **Le remplissage** montre la batterie de la voiture si Nova la connaît, sinon l’avancement de la limite de charge. Le trait pointillé est la limite de batterie que vous avez choisie.
 - **Limite choisie** est votre réglage. **Autorisé** est ce que Nova permet en ce moment, s’il permet moins. **Mesuré** est ce que la voiture prend vraiment. Exemple : vous avez choisi 16 A, mais le délestage n’en autorise que 9.
-- **•••** ouvre les détails : voiture, maison, solaire, programmation. C’est aussi là que se règle une limite temporaire du courant.
+- **•••** ouvre les détails : voiture, maison, solaire, programmation.
+- **Branché** ou **Débranché**, à côté du nom, dit si la voiture est branchée, quel que soit le mode.
 
 Après une commande, la carte affiche « demandée » jusqu’à ce que la borne confirme. Si la borne refuse, la carte dit pourquoi. Elle ne renvoie jamais une commande toute seule.
+
+## Mettre une limite
+
+Touchez **Limites**. Les deux sortes peuvent servir en même temps :
+
+- **Arrêter la charge** à une énergie, une durée, un niveau de batterie ou une autonomie. Exemple : s’arrêter à 80 %.
+- **Réduire le courant** pendant un moment. Exemple : 8 A pendant 2 heures, le temps du repas. Ensuite, votre limite choisie revient.
+
+La case montre ce qui est en place : « 80 % · 8 A » veut dire arrêt à 80 % et courant réduit à 8 A.
 
 ## Problèmes courants
 
