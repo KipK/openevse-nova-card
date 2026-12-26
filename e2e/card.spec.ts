@@ -78,6 +78,46 @@ test('the current limit goes out once, when the slider is released', async ({ pa
   await expect(card.locator('.top b')).toHaveText('8 A');
 });
 
+for (const [name, lose] of [
+  ['offline', () => { homes[0]!.chargers[0]!.online = false; homes[0]!.publish(); }],
+  ['a fault', () => { homes[0]!.chargers[0]!.set({ status: 'fault' }); }],
+  ['no more commands', () => { homes[0]!.chargers[0]!.options = { commands: false }; homes[0]!.publish(); }],
+  ['Home Assistant lost', () => { homes[0]!.connected = false; homes[0]!.publish(); }],
+] as const) {
+  test(`a slider that disappears sends nothing: ${name}`, async ({ page }) => {
+    const card = await open(page, 'charging');
+    const box = (await card.getByRole('slider').boundingBox())!;
+    await page.mouse.move(box.x + box.width - 8, box.y + 22);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + 22, { steps: 4 });
+    await expect(card.locator('.top b')).toHaveText('11 A');
+    await page.evaluate(lose);
+    await expect(card.getByRole('slider')).toHaveCount(0);
+    await page.mouse.up();
+    // The same with a key whose value waits, then everything comes back.
+    await page.evaluate(() => { const [home] = homes; const [charger] = home!.chargers; home!.connected = true; charger!.online = true; charger!.options = {}; charger!.set({ status: 'charging' }); });
+    await expect(card.locator('.top b')).toHaveText('16 A');
+    await card.getByRole('slider').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(card.locator('.top b')).toHaveText('15 A');
+    await page.evaluate(lose);
+    await page.waitForTimeout(1200);
+    expect(await calls(page)).toEqual([]);
+  });
+}
+
+test('a tap on the slider while the answer is awaited sends nothing more', async ({ page }) => {
+  const card = await open(page, 'charging');
+  await page.evaluate(() => { homes[0]!.delayMs = 1500; });
+  const box = (await card.getByRole('slider').boundingBox())!;
+  const x = box.x + 8 + (box.width - 16) / 2;
+  await page.mouse.click(x, box.y + 22);
+  await page.waitForTimeout(100);
+  await page.mouse.click(x, box.y + 22);
+  await page.waitForTimeout(200);
+  expect(await calls(page)).toEqual([['set_value', { value: 11 }]]);
+});
+
 test('arrow keys send one value, after the last key', async ({ page }) => {
   const card = await open(page, 'charging');
   await card.getByRole('slider').focus();

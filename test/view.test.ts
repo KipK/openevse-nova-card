@@ -180,3 +180,8 @@ describe('details', () => {
     expect(sections.find(section => section.title === 'Programmation')!.items).toEqual(['lun., mar., mer., jeu., ven. · 22:00 – 06:00', 'sam., dim. · 00:00 – 00:00']);
   });
 });
+
+it('a temporary limit above the chosen one is not the reason', async () => {
+  const { view } = await setup({}, { current_limit: 10, permitted_current: 10, temporary_limit: 12, temporary_limit_left: 600, limited_by: 'user' });
+  expect((await view()).reason).toBe('');
+});

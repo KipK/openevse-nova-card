@@ -4,11 +4,14 @@ import type { Hass, HassDevice } from './ha.ts';
 export const MANUFACTURER = 'OpenEVSE';
 export const MODEL = 'Nova';
 const UNIQUE_ID = /^nova_[0-9a-f]{12}_(.+)$/;
-/** Platforms of a setting that can be written: preferred if both entities of a key exist for a moment. */
+/** Platforms of a setting that can be written: preferred while both entities of a key exist. */
 const WRITABLE = new Set(['switch', 'number', 'select']);
 
-/** Entity id of each key. */
-export type EntityIndex = ReadonlyMap<string, string>;
+/**
+ * Entity ids of each key, the preferred one first. There are two when "Accept commands" changed while Home Assistant
+ * was off: it then keeps the old entity, unavailable.
+ */
+export type EntityIndex = ReadonlyMap<string, readonly string[]>;
 
 export const domainOf = (entityId: string) => entityId.slice(0, entityId.indexOf('.'));
 
@@ -24,11 +27,13 @@ export async function lookupEntities(hass: Hass, deviceId: string): Promise<Enti
   const entries = await hass.callWS<Record<string, { unique_id?: unknown } | null>>({
     type: 'config/entity_registry/get_entries', entity_ids: ids,
   });
-  const index = new Map<string, string>();
+  const index = new Map<string, string[]>();
   for (const id of ids) {
     const uniqueId = entries[id]?.unique_id;
     const key = typeof uniqueId === 'string' ? UNIQUE_ID.exec(uniqueId)?.[1] : undefined;
-    if (key && (!index.has(key) || WRITABLE.has(domainOf(id)))) index.set(key, id);
+    if (!key) continue;
+    const known = index.get(key) ?? [];
+    index.set(key, WRITABLE.has(domainOf(id)) ? [id, ...known] : [...known, id]);
   }
   return index;
 }
@@ -88,5 +93,10 @@ export class EntityTracker {
  * Whether the charger accepts commands, as far as Home Assistant knows without asking: Nova has a switch only then.
  * It depends on the settings, not on the state, so the height of the card can follow it.
  */
-export const acceptsCommands = (hass: Hass, deviceId: string) =>
-  Object.values(hass.entities).some(entry => entry.device_id === deviceId && domainOf(entry.entity_id) === 'switch');
+export function acceptsCommands(hass: Hass, deviceId: string): boolean {
+  const ids = Object.values(hass.entities).filter(entry => entry.device_id === deviceId).map(entry => entry.entity_id);
+  const switches = ids.filter(id => domainOf(id) === 'switch');
+  // `restored`: nothing announced the entity since Home Assistant started. If others were, it is a leftover.
+  const announced = (id: string) => hass.states[id] !== undefined && hass.states[id].attributes['restored'] !== true;
+  return switches.length > 0 && (switches.some(announced) || !ids.some(announced));
+}

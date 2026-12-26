@@ -51,8 +51,8 @@ export class Reader {
 
   /** The entity of a key, or undefined when the function is not in use. */
   entity(key: string): HassEntity | undefined {
-    const id = this.index.get(key);
-    return id ? this.hass.states[id] : undefined;
+    const found = (this.index.get(key) ?? []).map(id => this.hass.states[id]).filter(entity => entity !== undefined);
+    return found.find(entity => entity.state !== 'unavailable') ?? found[0];
   }
 
   has(key: string): boolean {

@@ -110,6 +110,7 @@ export const styles = css`
   section dd { font-weight: 650; text-align: end; }
   section ul { list-style: none; }
   section li { padding: 5px 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   @media (max-width: 600px) {
     dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; }

@@ -19,6 +19,12 @@ const TEMPORARY_MINUTES: Range = { min: 5, max: 1440, step: 5, unit: 'min' };
 interface CardConfig { type: string; device_id?: string }
 type Dialog = 'mode' | 'boost' | 'limit' | 'temporary' | 'details';
 
+const MAIN_CONTROLS = {
+  pause: 'pause', stay_paused: 'pause', resume: 'resume', resume_unlimited: 'resume', normal: 'mode', stopping: 'mode',
+} as const;
+
+const withoutFigures = (text: string) => text.replace(/\d/g, '');
+
 const paths = {
   more: 'M5 12h.01M12 12h.01M19 12h.01', close: 'M6 6l12 12M18 6L6 18', alert: 'M12 4L2.500 20h19zM12 10v4M12 17h.01',
 };
@@ -53,6 +59,8 @@ export class NovaCard extends LitElement {
   /** The user holds the slider of the current limit, or has just used it. */
   private moving = false;
   private shown?: View;
+  /** What a screen reader was told last. */
+  private said = '';
 
   // ---------- Home Assistant ----------
 
@@ -62,9 +70,17 @@ export class NovaCard extends LitElement {
       this.runner.reset();
       this.arrivals = new Arrivals();
       this.dialog = null;
+      this.dropAmps();
       this.drafts = {};
     }
     this.config = config;
+  }
+
+  /** Forgets a value that was being moved and not sent. */
+  private dropAmps(): void {
+    clearTimeout(this.keyTimer);
+    this.moving = false;
+    this.draft('current', undefined);
   }
 
   getCardSize(): number {
@@ -101,10 +117,10 @@ export class NovaCard extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     clearTimeout(this.ticker);
-    clearTimeout(this.keyTimer);
     this.tracker.stop();
     this.runner.reset();
     this.dialog = null;
+    this.dropAmps();
     this.drafts = {};
   }
 
@@ -123,7 +139,7 @@ export class NovaCard extends LitElement {
     if (!before || !now || !index) return true;
     return before.entities !== now.entities || before.devices !== now.devices || before.connected !== now.connected
       || before.locale !== now.locale || before.language !== now.language || before.themes !== now.themes
-      || before.config !== now.config || [...index.values()].some(id => before.states[id] !== now.states[id]);
+      || before.config !== now.config || [...index.values()].flat().some(id => before.states[id] !== now.states[id]);
   }
 
   protected override willUpdate(): void {
@@ -134,7 +150,22 @@ export class NovaCard extends LitElement {
     else this.tracker.update(hass, this.config.device_id ?? '');
     const index = this.tracker.index;
     this.reader = index ? new Reader(hass, index, Date.now(), this.arrivals) : undefined;
-    if (this.reader) this.runner.observe(this.reader);
+    if (this.reader && hass.connected !== false) this.runner.observe(this.reader);
+    this.shown = this.view();
+    // Without its slider, a value that was being moved must not leave, now or when the slider comes back.
+    if (!this.canSetAmps && (this.moving || this.drafts['current'] !== undefined)) this.dropAmps();
+    // Silent when only a figure changes: a remaining time would be read out every second.
+    const said = `${this.shown.title}. ${this.reason(this.shown)}`;
+    if (withoutFigures(said) !== withoutFigures(this.said)) this.said = said;
+  }
+
+  private get canSetAmps(): boolean {
+    return this.shown?.ampRange != null && this.shown.chosenA !== null;
+  }
+
+  private reason(view: View): string {
+    const feedback = view.facts && this.runner.feedback;
+    return feedback ? feedbackText(feedback, this.texts, Date.now()) : view.reason;
   }
 
   private view(): View {
@@ -162,23 +193,22 @@ export class NovaCard extends LitElement {
 
   private send(command: Command): void {
     const { hass, reader, texts } = this;
-    const index = this.tracker.index;
-    if (hass && index && reader) this.runner.send(command, hass, index, reader, texts);
+    if (hass && reader && hass.connected !== false) this.runner.send(command, hass, reader, texts);
     this.close();
   }
 
   // ---------- Card ----------
 
   protected override render() {
-    if (!this.config) return nothing;
-    const view = this.shown = this.view();
+    const view = this.shown;
+    if (!this.config || !view) return nothing;
     const { hass, texts } = this;
     const device = this.config.device_id ? hass?.devices[this.config.device_id] : undefined;
     const name = device?.name_by_user || device?.name || 'OpenEVSE Nova';
     const accepts = this.accepts();
     const feedback = view.facts ? this.runner.feedback : null;
     const tone = feedback && feedback.phase !== 'pending' && view.tone !== 'bad' ? 'warn' : view.tone;
-    const reason = feedback ? feedbackText(feedback, texts, Date.now()) : view.reason;
+    const reason = this.reason(view);
     const { gauge } = view;
     const controls = this.renderControls(view, accepts);
     // A window about something that is gone closes with it.
@@ -198,7 +228,8 @@ export class NovaCard extends LitElement {
                     ${view.alerts ? html`${icon('alert')}${view.alerts}` : icon('more')}
                   </button>` : nothing}
               </div>
-              <div aria-live="polite">
+              <div class="sr" aria-live="polite">${this.said}</div>
+              <div>
                 <h2>${view.title}</h2>
                 ${feedback?.phase === 'pending' ? html`<p class="reason wait"><span class="spin"></span>${reason}</p>`
                   : reason ? html`<p class="reason">${reason}</p>` : nothing}
@@ -247,13 +278,13 @@ export class NovaCard extends LitElement {
     const limit = view.limitKinds.length > 0 || view.canClearLimit;
     if (!ampRange && !mode && !limit && !main && !boost) return nothing;
     return html`<div class="controls">
-      ${ampRange ? this.renderAmps(view, ampRange) : html`<div class="pair">${this.tile(texts.t('amp.chosen'), chosen)}</div>`}
+      ${ampRange && this.canSetAmps ? this.renderAmps(view, ampRange) : html`<div class="pair">${this.tile(texts.t('amp.chosen'), chosen)}</div>`}
       <div class="pair">
         ${mode ? this.tile(texts.t('tile.mode'), modeName(texts, view.mode!), 'mode') : nothing}
-        ${limit ? this.tile(texts.t('tile.limit'), view.limit?.text ?? texts.t('tile.none'), 'limit') : nothing}
+        ${limit ? this.tile(texts.t('tile.limit'), view.limit?.text ?? (view.limitKnown ? texts.t('tile.none') : '—'), 'limit') : nothing}
       </div>
       ${main || boost ? html`<div class="pair">
-        ${main ? html`<button class="action ${view.boostFirst ? '' : 'go'}" ?disabled=${main === 'stopping' || this.runner.busy(main === 'normal' ? 'mode' : 'main')}
+        ${main ? html`<button class="action ${view.boostFirst ? '' : 'go'}" ?disabled=${main === 'stopping' || this.runner.busy(MAIN_CONTROLS[main])}
           @click=${() => this.onMain(main)}>${texts.t(`action.${main}`)}</button>` : nothing}
         ${boost === 'on' ? html`<button class="action" ?disabled=${this.runner.busy('boost')}
           @click=${() => this.send({ kind: 'stop_boost' })}>${texts.t('boost.stop')}<small>${view.boostLeft}</small></button>` : nothing}
@@ -284,9 +315,9 @@ export class NovaCard extends LitElement {
       <div class="slider">
         <input type="range" id="current" min=${range.min} max=${range.max} step=${range.step} .value=${String(value)}
           aria-valuetext=${show(value)}
-          @pointerdown=${() => { this.byKey = false; this.moving = true; }} @keydown=${() => { this.byKey = true; }}
+          @pointerdown=${() => { this.byKey = false; }} @keydown=${() => { this.byKey = true; }}
           @input=${(event: Event) => { this.moving = true; this.draft('current', this.amount(event)); }}
-          @change=${this.onAmps} @blur=${this.flushAmps} @pointerup=${() => setTimeout(() => this.flushAmps())} @pointercancel=${this.dropAmps}>
+          @change=${this.onAmps} @blur=${this.onAmpsBlur} @pointerup=${() => setTimeout(() => this.flushAmps())} @pointercancel=${this.dropAmps}>
         ${allowed === null || at < 0 ? nothing : this.markAt(at, texts.t('amp.allowed', { current: show(allowed) }), true)}
         ${at > 55 ? nothing : this.markAt(100, texts.t('amp.max', { current: show(range.max) }))}
       </div>
@@ -314,6 +345,11 @@ export class NovaCard extends LitElement {
     else this.flushAmps();
   }
 
+  private onAmpsBlur(): void {
+    // A finger still on the slider has released nothing.
+    if (this.byKey) this.flushAmps();
+  }
+
   private flushAmps(): void {
     clearTimeout(this.keyTimer);
     const value = this.drafts['current'];
@@ -321,11 +357,6 @@ export class NovaCard extends LitElement {
     this.moving = false;
     if (value !== undefined) this.send({ kind: 'current', value });
     this.requestUpdate();
-  }
-
-  private dropAmps(): void {
-    this.moving = false;
-    this.draft('current', undefined);
   }
 
   private onMain(action: NonNullable<View['main']>): void {

@@ -2,7 +2,6 @@
 import type { Hass } from './ha.ts';
 import type { Key, Texts } from './i18n.ts';
 import { factor, type Reader } from './reader.ts';
-import type { EntityIndex } from './registry.ts';
 import { LIMIT_KEYS, modeName, type LimitKind } from './view.ts';
 
 export type Command =
@@ -13,7 +12,7 @@ export type Command =
   | { kind: 'boost'; value: number }
   | { kind: 'limit'; limit: LimitKind; value: number }
   | { kind: 'temporary'; amps: number; seconds: number };
-export type Control = 'main' | 'mode' | 'current' | 'boost' | 'limit' | 'temporary';
+export type Control = 'pause' | 'resume' | 'mode' | 'current' | 'boost' | 'limit' | 'temporary';
 
 interface Plan {
   control: Control;
@@ -24,6 +23,8 @@ interface Plan {
   pending: string;
   /** Nova shows the result. `before` holds the values at the time of sending. */
   confirms: (now: Reader) => boolean;
+  /** The charger is already so: there is nothing to send, unless an earlier command is about to change it. */
+  changesNothing?: boolean;
 }
 
 export type Feedback =
@@ -33,6 +34,8 @@ export type Feedback =
 
 /** Nova publishes a changed setting within 2 s. A lost command gives no message at all. */
 export const CONFIRM_MS = 10_000;
+/** Time for a refusal to arrive, when the state cannot tell a success from a command that was not handled yet. */
+export const SETTLE_MS = 4000;
 /** How long a result stays on screen. */
 export const NOTICE_MS = 20_000;
 
@@ -41,30 +44,30 @@ const TOPICS: Record<LimitKind, string> = {
   energy: 'session_limit_wh', time: 'session_limit_s', soc: 'session_limit_soc_pct', range: 'session_limit_range',
 };
 
-/** What to send and how to know it worked, or null when it would change nothing. */
-export function plan(command: Command, before: Reader, texts: Texts): Plan | null {
+/** What to send and how to know it worked. */
+export function plan(command: Command, before: Reader, texts: Texts): Plan {
   const t = texts.t.bind(texts);
   switch (command.kind) {
     case 'pause':
     case 'resume': {
       const on = command.kind === 'resume';
       return {
-        control: 'main', key: 'charge_enabled', service: ['switch', on ? 'turn_on' : 'turn_off'], topic: 'charge_enabled',
+        control: command.kind, key: 'charge_enabled', service: ['switch', on ? 'turn_on' : 'turn_off'], topic: 'charge_enabled',
         pending: t(`pending.${command.kind}`), confirms: now => now.flag('charge_enabled') === on,
       };
     }
     case 'mode':
-      if (before.code('charging_mode') === command.mode) return null;
       return {
         control: 'mode', key: 'charging_mode', service: ['select', 'select_option', { option: command.mode }], topic: 'mode',
         pending: t('pending.mode', { value: modeName(texts, command.mode) }), confirms: now => now.code('charging_mode') === command.mode,
+        changesNothing: before.code('charging_mode') === command.mode,
       };
     case 'current':
-      if (close(before.shown('current_limit'), command.value)) return null;
       return {
         control: 'current', key: 'current_limit', service: ['number', 'set_value', { value: command.value }], topic: 'current_limit_ma',
         pending: t('pending.current', { value: `${texts.number(command.value, 1)} ${before.unit('current_limit')}` }),
         confirms: now => close(now.shown('current_limit'), command.value),
+        changesNothing: close(before.shown('current_limit'), command.value),
       };
     case 'boost':
       return {
@@ -95,11 +98,11 @@ export function plan(command: Command, before: Reader, texts: Texts): Plan | nul
       const counter = limit === 'energy' ? 'session_limit_energy_used' : limit === 'time' ? 'session_limit_time_used' : null;
       const used = counter && before.number(counter);
       const again = matches(before);
-      // The same limit again only starts its count again: without a count there is nothing to change, nor to see.
-      if (again && !used) return null;
       return {
         control: 'limit', key, service: ['number', 'set_value', { value }], topic: TOPICS[limit], pending: t('pending.limit'),
-        confirms: now => matches(now) && (!again || (now.number(counter!) ?? Infinity) < used!),
+        // The same limit again only starts its count again: without a count there is nothing to change, nor to see.
+        changesNothing: again && !used,
+        confirms: now => matches(now) && (!again || !used || (now.number(counter!) ?? Infinity) < used),
       };
     }
     case 'temporary':
@@ -123,75 +126,121 @@ export function floor(kind: LimitKind | 'boost', min: number, step: number, unit
   return Math.max(min || step, Math.ceil(base / factor(unit) / step - 1e-9) * step);
 }
 
+/** A command on its way, or its result while that stays on screen. */
+interface Entry {
+  plan: Plan;
+  feedback: Feedback;
+  /** The state already showed the result before Nova could answer: it proves nothing until this time. */
+  settledAtMs: number;
+  /** What the state said last, to see the moment when it turns true. */
+  confirmed: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+/** Follows one command for each control: a refusal is never lost because another command left after it. */
 export class CommandRunner {
-  feedback: Feedback | null = null;
-  private plan: Plan | null = null;
-  private refusal: string | undefined;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private run = 0;
+  /** The one to show is the last. */
+  private readonly entries = new Map<Control, Entry>();
+  /** The last refusal seen; undefined before the first look. */
+  private refusal: string | null | undefined;
 
   constructor(private readonly changed: () => void) {}
 
+  get feedback(): Feedback | null {
+    return [...this.entries.values()].at(-1)?.feedback ?? null;
+  }
+
   busy(control: Control, nowMs = Date.now()): boolean {
-    const feedback = this.feedback;
-    return feedback?.control === control
+    const feedback = this.entries.get(control)?.feedback;
+    return feedback !== undefined
       && (feedback.phase === 'pending' || (feedback.phase === 'failed' && (feedback.retryAtMs ?? 0) > nowMs));
   }
 
   /** A new current limit replaces the one that waits: the slider stays usable. */
-  send(command: Command, hass: Hass, index: EntityIndex, reader: Reader, texts: Texts): void {
+  send(command: Command, hass: Hass, reader: Reader, texts: Texts): void {
     const next = plan(command, reader, texts);
-    const entityId = next && index.get(next.key);
-    if (!next || !entityId || (next.control !== 'current' && this.busy(next.control))) return;
-    const run = ++this.run;
-    this.plan = next;
-    this.refusal = reader.entity('command_refused')?.state;
-    this.show({ phase: 'pending', control: next.control, text: next.pending }, CONFIRM_MS, () => {
-      this.finish({ phase: 'unconfirmed', control: next.control });
-    });
+    const entity = reader.entity(next.key);
+    if (!entity || (next.control !== 'current' && this.busy(next.control))) return;
+    const waiting = this.entries.get(next.control);
+    if (next.changesNothing && waiting?.feedback.phase !== 'pending') return;
+    if (waiting?.feedback.phase === 'pending' && waiting.plan.pending === next.pending) return;
+    this.refusal = reader.entity('command_refused')?.state ?? null;
+    // The user changed their mind: the result of the opposite command no longer matters.
+    if (next.control === 'pause') this.drop('resume');
+    if (next.control === 'resume') this.drop('pause');
+    const confirmed = next.confirms(reader);
+    const entry: Entry = {
+      plan: next, confirmed, settledAtMs: confirmed ? Date.now() + SETTLE_MS : 0,
+      feedback: { phase: 'pending', control: next.control, text: next.pending },
+    };
+    this.show(entry, CONFIRM_MS, () => this.finish(entry, { phase: 'unconfirmed', control: next.control }));
+    if (confirmed) setTimeout(this.changed, SETTLE_MS + 50);
     const [domain, service, data] = next.service;
-    hass.callService(domain, service, data, { entity_id: entityId }).catch(() => {
-      if (run === this.run && this.plan) this.finish({ phase: 'not_sent', control: next.control });
+    hass.callService(domain, service, data, { entity_id: entity.entity_id }).catch(() => {
+      if (this.follows(entry) && entry.feedback.phase === 'pending') this.finish(entry, { phase: 'not_sent', control: next.control });
     });
   }
 
   /** Call it with each new state. */
   observe(reader: Reader): void {
-    if (!this.plan) return;
-    const refused = reader.entity('command_refused');
-    if (refused && refused.state !== this.refusal && refused.state !== 'unavailable' && refused.state !== 'unknown') {
-      const { command, reason, retry_after_s: retry, gates } = refused.attributes;
-      if (command === this.plan.topic) {
-        const seconds = typeof retry === 'number' && retry > 0 ? retry : null;
-        this.finish({
-          phase: 'failed', control: this.plan.control, reason: String(reason ?? ''),
-          retryAtMs: seconds === null ? null : Date.now() + seconds * 1000,
-          gates: Array.isArray(gates) ? gates.map(String) : [],
-        }, seconds === null ? NOTICE_MS : seconds * 1000);
-        return;
+    this.readRefusal(reader);
+    for (const entry of [...this.entries.values()]) {
+      const before = entry.confirmed;
+      entry.confirmed = entry.plan.confirms(reader);
+      const done = entry.feedback.phase === 'pending' ? Date.now() >= entry.settledAtMs : !before;
+      if (entry.confirmed && done) {
+        this.drop(entry.plan.control);
+        this.changed();
       }
-      this.refusal = refused.state;
     }
-    if (this.plan.confirms(reader)) this.reset();
   }
 
   reset(): void {
-    this.run++;
-    this.plan = null;
-    this.feedback = null;
-    clearTimeout(this.timer);
+    for (const control of [...this.entries.keys()]) this.drop(control);
+    this.refusal = undefined;
     this.changed();
   }
 
-  private finish(feedback: Feedback, forMs = NOTICE_MS): void {
-    this.plan = null;
-    this.show(feedback, forMs, () => this.reset());
+  private readRefusal(reader: Reader): void {
+    const refused = reader.entity('command_refused');
+    const state = refused?.state ?? null;
+    const seen = this.refusal;
+    if (state === 'unavailable' || state === seen) return;
+    this.refusal = state;
+    if (!refused || seen === undefined || state === 'unknown') return;
+    const { command, reason, retry_after_s: retry, gates } = refused.attributes;
+    const entry = [...this.entries.values()].find(one => one.feedback.phase === 'pending' && one.plan.topic === command);
+    if (!entry) return;
+    const seconds = typeof retry === 'number' && retry > 0 ? retry : null;
+    this.finish(entry, {
+      phase: 'failed', control: entry.plan.control, reason: String(reason ?? ''),
+      retryAtMs: seconds === null ? null : Date.now() + seconds * 1000,
+      gates: Array.isArray(gates) ? gates.map(String) : [],
+    }, seconds === null ? NOTICE_MS : seconds * 1000);
   }
 
-  private show(feedback: Feedback, forMs: number, then: () => void): void {
-    this.feedback = feedback;
-    clearTimeout(this.timer);
-    this.timer = setTimeout(then, forMs);
+  private follows(entry: Entry): boolean {
+    return this.entries.get(entry.plan.control) === entry;
+  }
+
+  private drop(control: Control): void {
+    clearTimeout(this.entries.get(control)?.timer);
+    this.entries.delete(control);
+  }
+
+  private finish(entry: Entry, feedback: Feedback, forMs = NOTICE_MS): void {
+    entry.feedback = feedback;
+    this.show(entry, forMs, () => {
+      this.drop(entry.plan.control);
+      this.changed();
+    });
+  }
+
+  private show(entry: Entry, forMs: number, then: () => void): void {
+    const { control } = entry.plan;
+    this.drop(control);
+    this.entries.set(control, entry);
+    entry.timer = setTimeout(then, forMs);
     this.changed();
   }
 }

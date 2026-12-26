@@ -23,6 +23,8 @@ export interface View {
   mode: string | null;
   modes: string[];
   limit: { kind: LimitKind; text: string; reached: boolean } | null;
+  /** False while Nova does not say whether a limit is in force. */
+  limitKnown: boolean;
   limitKinds: LimitKind[];
   canClearLimit: boolean;
   canSetTemporary: boolean;
@@ -44,7 +46,7 @@ const NEEDS_INSTALLER = ['no_source', 'input_missing', 'settings_unreadable'];
 
 const EMPTY: View = {
   tone: 'idle', title: '', reason: '', powerW: null, gauge: null, facts: null, chosenA: null, allowedA: null, ampRange: null,
-  mode: null, modes: [], limit: null, limitKinds: [], canClearLimit: false, canSetTemporary: false,
+  mode: null, modes: [], limit: null, limitKnown: false, limitKinds: [], canClearLimit: false, canSetTemporary: false,
   main: null, boost: null, boostLeft: '', boostFirst: false, alerts: 0, ticking: false,
 };
 
@@ -139,6 +141,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
       current: known(reader.number('current'), value => `${texts.number(value, 1, 1)} A`),
     },
     limit: limit && { kind: limit.kind, text: limit.text, reached: limit.reached },
+    limitKnown: reader.code('session_limit_kind') !== null,
     powerW: status === 'charging' ? reader.number('power') : null,
   };
 
@@ -238,7 +241,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     if (paused === 'min_off_time') return [t('reason.min_off_time')];
     if (gates.includes('below_minimum')) return [`${t('gate.below_minimum')}.`, true];
     if (paused === 'gate') return [t('reason.blocked'), true];
-    if (temporary > 0 && limitedBy === 'user') {
+    if (temporary > 0 && limitedBy === 'user' && (permitted === null || temporary <= permitted + 0.01)) {
       const left = reader.left('temporary_limit_left');
       return [left === null ? t('reason.limited', { current }) : t('reason.temporary', { current: texts.amps(temporary), time: texts.left(left) })];
     }

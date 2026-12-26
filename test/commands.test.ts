@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Options, Values } from '../demo/fake-hass.ts';
-import { CommandRunner, CONFIRM_MS, feedbackText, floor, NOTICE_MS, type Command } from '../src/commands.ts';
-import { lookupEntities } from '../src/registry.ts';
+import { CommandRunner, CONFIRM_MS, feedbackText, floor, NOTICE_MS, SETTLE_MS, type Command } from '../src/commands.ts';
 import { plain, setup } from './helpers.ts';
 
 beforeEach(() => void vi.useFakeTimers({ now: Date.parse('2026-12-26T10:00:00Z') }));
@@ -13,7 +12,7 @@ async function start(options: Options = {}, values: Values = {}) {
   const runner = new CommandRunner(() => {});
   home.subscribe(() => void read().then(reader => runner.observe(reader)));
   const send = async (command: Command) => {
-    runner.send(command, home.hass, await lookupEntities(home.hass, 'one'), await read(), texts);
+    runner.send(command, home.hass, await read(), texts);
   };
   const text = () => runner.feedback && plain(feedbackText(runner.feedback, texts, Date.now()));
   const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -92,7 +91,7 @@ describe('what goes wrong', () => {
     await send({ kind: 'resume' });
     await wait(home.delayMs);
     expect(text()).toBe('Reprise refusée : la pause est trop récente. Réessayez dans 23 s.');
-    expect(runner.busy('main')).toBe(true);
+    expect(runner.busy('resume')).toBe(true);
     await wait(10_000);
     expect(text()).toMatch(/dans 13 s/);
     await wait(13_000);
@@ -156,5 +155,56 @@ describe('what goes wrong', () => {
     await send({ kind: 'pause' });
     await send({ kind: 'pause' });
     expect(home.calls.map(call => call.service)).toEqual(['set_value', 'turn_off']);
+  });
+
+  it('a refusal shows even if another command left after', async () => {
+    const { home, charger, runner, send, text, wait } = await start();
+    charger.next = { reason: 'busy' };
+    await send({ kind: 'pause' });
+    await wait(100);
+    await send({ kind: 'current', value: 10 });
+    await wait(home.delayMs - 100);
+    expect(text()).toBe('La borne est occupée. Réessayez.');
+    await wait(100);
+    expect(runner.feedback).toMatchObject({ phase: 'failed', control: 'pause' });
+  });
+
+  it('a refused resume does not hold back a pause, and is forgotten once charging', async () => {
+    const { home, charger, runner, send, wait } = await start({}, { status: 'paused', pause_reason: 'user_pause', charge_enabled: false });
+    charger.pausedAt = Date.now();
+    await send({ kind: 'resume' });
+    await wait(home.delayMs);
+    expect(runner.feedback?.phase).toBe('failed');
+    charger.set({ status: 'charging', pause_reason: 'none', charge_enabled: true });
+    await wait(1);
+    expect(runner.feedback).toBeNull();
+    await send({ kind: 'pause' });
+    expect(home.calls.map(call => call.service)).toEqual(['turn_on', 'turn_off']);
+  });
+
+  it('back to the stored limit before the answer is sent too', async () => {
+    const { home, charger, runner, send, wait } = await start();
+    await send({ kind: 'current', value: 15 });
+    await send({ kind: 'current', value: 15 });
+    await wait(100);
+    await send({ kind: 'current', value: 16 });
+    expect(home.calls.map(call => call.data['value'])).toEqual([15, 16]);
+    await wait(SETTLE_MS + 1);
+    charger.set({ power: 3000 });
+    await wait(1);
+    expect(runner.feedback).toBeNull();
+    expect(charger.values['current_limit']).toBe(16);
+  });
+
+  it('a state that already looked right does not hide a refusal', async () => {
+    const { home, charger, send, text, wait } = await start({}, { temporary_limit: 11, temporary_limit_left: 7200, permitted_current: 11, limited_by: 'user' });
+    charger.next = { reason: 'busy' };
+    await send({ kind: 'temporary', amps: 11, seconds: 7200 });
+    charger.set({ power: 2000 });
+    await wait(home.delayMs);
+    expect(text()).toBe('La borne est occupée. Réessayez.');
+    charger.set({ power: 2100 });
+    await wait(1);
+    expect(text()).toBe('La borne est occupée. Réessayez.');
   });
 });

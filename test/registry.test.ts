@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeHome } from '../demo/fake-hass.ts';
+import { Arrivals, Reader } from '../src/reader.ts';
 import { acceptsCommands, EntityTracker, isNova, lookupEntities, novaDevices } from '../src/registry.ts';
 
 describe('lookup', () => {
@@ -9,8 +10,8 @@ describe('lookup', () => {
     const index = await lookupEntities(home.hass, 'one');
     home.names = { status: 'my_own_name' };
     home.publish();
-    expect(index.get('status')).toBe('sensor.nova_000001_status');
-    expect((await lookupEntities(home.hass, 'one')).get('status')).toBe('sensor.my_own_name');
+    expect(index.get('status')).toEqual(['sensor.nova_000001_status']);
+    expect((await lookupEntities(home.hass, 'one')).get('status')).toEqual(['sensor.my_own_name']);
     home.names = {};
     home.add('two', 'B');
     const [one, two] = await Promise.all(['one', 'two'].map(id => lookupEntities(home.hass, id)));
@@ -21,14 +22,14 @@ describe('lookup', () => {
     const home = new FakeHome();
     const charger = home.add('one', 'A', { commands: false });
     const read = await lookupEntities(home.hass, 'one');
-    expect(read.get('charge_enabled')).toMatch(/^binary_sensor\./);
-    expect(read.get('current_limit')).toMatch(/^sensor\./);
+    expect(read.get('charge_enabled')![0]).toMatch(/^binary_sensor\./);
+    expect(read.get('current_limit')![0]).toMatch(/^sensor\./);
     expect(acceptsCommands(home.hass, 'one')).toBe(false);
     charger.options = {};
     home.publish();
     const write = await lookupEntities(home.hass, 'one');
-    expect(write.get('charge_enabled')).toMatch(/^switch\./);
-    expect(write.get('current_limit')).toMatch(/^number\./);
+    expect(write.get('charge_enabled')![0]).toMatch(/^switch\./);
+    expect(write.get('current_limit')![0]).toMatch(/^number\./);
     expect(acceptsCommands(home.hass, 'one')).toBe(true);
   });
 
@@ -37,7 +38,7 @@ describe('lookup', () => {
     home.add('one', 'A');
     const hass = { ...home.hass, entities: Object.fromEntries(['switch.x', 'binary_sensor.y'].map(id => [id, { entity_id: id, device_id: 'one' }])),
       callWS: async () => ({ 'switch.x': { unique_id: 'nova_0123456789ab_charge_enabled' }, 'binary_sensor.y': { unique_id: 'nova_0123456789ab_charge_enabled' } }) as never };
-    expect((await lookupEntities(hass, 'one')).get('charge_enabled')).toBe('switch.x');
+    expect((await lookupEntities(hass, 'one')).get('charge_enabled')).toEqual(['switch.x', 'binary_sensor.y']);
   });
 
   it('ignores entities that are not of Nova and those that have gone', async () => {
@@ -108,6 +109,20 @@ describe('tracker', () => {
     tracker.update(home.hass, 'one');
     tracker.update(home.hass, 'two');
     await vi.advanceTimersByTimeAsync(0);
-    expect(tracker.index!.get('status')).toBe('sensor.nova_000002_status');
+    expect(tracker.index!.get('status')).toEqual(['sensor.nova_000002_status']);
   });
+});
+
+it('a leftover of the other setting does not hide the entity in use', async () => {
+  const home = new FakeHome();
+  home.add('one', 'A', { commands: false });
+  const { hass } = home;
+  const id = 'switch.nova_000001_charge_enabled';
+  hass.entities = { [id]: { entity_id: id, device_id: 'one' }, ...hass.entities };
+  hass.states = { ...hass.states, [id]: { entity_id: id, state: 'unavailable', attributes: { restored: true }, last_updated: '' } };
+  const callWS = hass.callWS;
+  hass.callWS = async <T>(message: Record<string, unknown>) => ({ ...await callWS<object>(message), [id]: { unique_id: 'nova_000000000001_charge_enabled' } }) as T;
+  const reader = new Reader(hass, await lookupEntities(hass, 'one'), Date.now(), new Arrivals());
+  expect(reader.entity('charge_enabled')?.entity_id).toBe('binary_sensor.nova_000001_charge_enabled');
+  expect(acceptsCommands(hass, 'one')).toBe(false);
 });
