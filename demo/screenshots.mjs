@@ -1,0 +1,38 @@
+// `npm run screenshots`: takes the pictures of the README and the guides from the demo, with made-up values.
+import { spawn } from 'node:child_process';
+import { chromium } from '@playwright/test';
+
+const PORT = '8128';
+const server = spawn(process.execPath, ['build.mjs', '--serve'], { env: { ...process.env, PORT }, stdio: ['ignore', 'pipe', 'inherit'] });
+await new Promise(resolve => server.stdout.once('data', resolve));
+const browser = await chromium.launch();
+
+async function shoot(name, scenario, { theme = 'light', size = 'narrow', language = 'en', open } = {}) {
+  const page = await browser.newPage({ viewport: { width: size === 'wide' ? 792 : 392, height: open ? 660 : 900 }, deviceScaleFactor: 2 });
+  await page.clock.setFixedTime(new Date('2026-12-26T18:00:00+01:00'));
+  await page.goto(`http://127.0.0.1:${PORT}/?only=${scenario}&theme=${theme}&size=${size}&language=${language}`);
+  await page.addStyleTag({ content: ':root { background: none !important; } form, h1 { display: none !important; }' });
+  const card = page.locator('openevse-nova-card');
+  await card.locator('.facts, .reason').first().waitFor();
+  const path = `docs/images/${name}.png`;
+  if (open) {
+    await card.getByRole('button', { name: open }).click();
+    await page.screenshot({ path });
+  } else {
+    await card.screenshot({ path, omitBackground: true });
+  }
+  await page.close();
+}
+
+const jobs = [
+  ['card-en', 'all'], ['card-fr', 'all', { language: 'fr' }], ['card-dark', 'all', { theme: 'dark' }],
+  ['wide-light', 'all', { size: 'wide' }], ['wide-dark', 'all', { size: 'wide', theme: 'dark' }],
+  ...['unplugged', 'charging', 'schedule', 'shedding', 'paused', 'boost', 'reached', 'fault', 'offline', 'readonly'].map(id => [`state-${id}`, id]),
+  ['window-mode', 'all', { open: /^Mode/ }], ['window-limit', 'all', { open: /^Charge limit/ }], ['window-details', 'all', { open: 'Details' }],
+];
+try {
+  while (jobs.length) await Promise.all(jobs.splice(0, 4).map(job => shoot(...job)));
+} finally {
+  await browser.close();
+  server.kill();
+}
