@@ -1,0 +1,57 @@
+[Français](../fr/guide.md)
+
+# The OpenEVSE Nova card
+
+This card shows your charger on a Home Assistant dashboard, and controls it if you allowed that in Nova.
+
+<img src="../images/card-en.png" alt="The card: charging at 2.5 kW, battery at 64% with a limit of 80%, current slider, mode and buttons" width="360">
+
+## Before you start
+
+- Home Assistant 2026.11 or later. HACS is part of it, under the name **Marketplace**.
+- Your charger is already in Home Assistant: in Nova, **Settings** > **MQTT**, the **Home Assistant** option is on ([help](https://github.com/KipK/openevse-nova/blob/main/docs/en/home-assistant.md)).
+- To control the charger, also turn on **Accept commands**. Without it, the card only displays.
+
+## Install
+
+With an administrator account:
+
+1. Open **Settings** > **Marketplace** > **Add from link**.
+2. Paste `https://github.com/KipK/openevse-nova-card` and add it. Home Assistant asks you to connect GitHub if you have not done so yet.
+3. Open **OpenEVSE Nova Card** and select **Install**.
+4. Reload the page in your browser.
+
+## Add the card
+
+1. Open your dashboard and select **Edit dashboard**.
+2. Select **Add card**, then search for **OpenEVSE Nova**.
+3. Choose your charger and save. There is nothing else to set: the card finds the rest.
+
+For two chargers, add two cards.
+
+## Read the card
+
+- **The colour**: green, the car is charging; blue, charging waits or is paused; orange, something limits or blocks charging; red, a problem.
+- **The fill** shows the car battery if Nova knows it, otherwise the progress of the charge limit. The dashed line is the battery limit that you chose.
+- **Chosen limit** is your setting. **Allowed** is what Nova permits right now, if that is less. **Measured** is what the car really takes. Example: you chose 16 A, but load shedding only allows 9.
+- **•••** opens the details: car, house, solar, schedule. A temporary current limit is set there too.
+
+After a command, the card says that it is asked for until the charger confirms. If the charger refuses, the card says why. It never sends a command again by itself.
+
+## Common problems
+
+**The card is not in the list, or shows an error.** Reload the page. In the mobile app, close the app completely and open it again.
+
+**My charger is not offered.** Check that it is in **Settings** > **Devices & services** > **MQTT**. If not, turn on **Home Assistant** in Nova.
+
+**There are no buttons.** Turn on **Accept commands** in Nova. The card adapts by itself.
+
+**"Charger offline".** Home Assistant no longer hears from the charger: check its power, the Wi-Fi and the MQTT broker.
+
+**The battery or the range is missing.** Nova must receive them first: see [vehicle data](https://github.com/KipK/openevse-nova/blob/main/docs/en/vehicle.md). Without them, the matching limits are not offered.
+
+**Boost is not offered.** It only exists in Solar and Scheduled modes.
+
+**I cannot change the schedule slots.** They are set in Nova.
+
+Something else? [Report it here](https://github.com/KipK/openevse-nova-card/issues), with the versions of Home Assistant and of the card.
