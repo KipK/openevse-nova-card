@@ -1,5 +1,6 @@
 /** What the card shows, from the values of the charger. It holds no state and touches no page. */
 import type { Texts, Key } from './i18n.ts';
+import type { IconName } from './icons.ts';
 import { factor, type Range, type Reader } from './reader.ts';
 import { nextChange, parseSlots } from './schedule.ts';
 
@@ -8,12 +9,14 @@ export type LimitKind = 'energy' | 'time' | 'soc' | 'range';
 export type MainAction = 'pause' | 'resume' | 'resume_unlimited' | 'stay_paused' | 'normal';
 
 export interface View {
+  /** The large picture of the state. */
+  scene: IconName;
   tone: Tone;
   title: string;
   reason: string;
   /** W, while the car takes power. */
   powerW: number | null;
-  gauge: { percent: number | null; mark: number | null; label: string; text: string } | null;
+  gauge: { icon: IconName; percent: number | null; mark: number | null; label: string; text: string } | null;
   facts: { energy: string; time: string; current: string } | null;
   chosenA: number | null;
   /** A, when lower than the chosen limit. */
@@ -25,6 +28,7 @@ export interface View {
   limit: { kind: LimitKind; text: string; reached: boolean } | null;
   /** False while Nova does not say whether a limit is in force. */
   limitKnown: boolean;
+  limitIcon: IconName;
   limitKinds: LimitKind[];
   canClearLimit: boolean;
   canSetTemporary: boolean;
@@ -45,14 +49,15 @@ const MIN_CHARGE_A = 6;
 const NEEDS_INSTALLER = ['no_source', 'input_missing', 'settings_unreadable'];
 
 const EMPTY: View = {
+  scene: 'charging',
   tone: 'idle', title: '', reason: '', powerW: null, gauge: null, facts: null, chosenA: null, allowedA: null, ampRange: null,
-  mode: null, modes: [], limit: null, limitKnown: false, limitKinds: [], canClearLimit: false, canSetTemporary: false,
+  mode: null, modes: [], limit: null, limitKnown: false, limitIcon: 'limit', limitKinds: [], canClearLimit: false, canSetTemporary: false,
   main: null, boost: null, boostLeft: '', boostFirst: false, alerts: 0, ticking: false,
 };
 
 /** A card without values: no charger chosen, not found, or Home Assistant lost. */
 export function messageView(texts: Texts, kind: 'choose' | 'missing' | 'empty' | 'loading' | 'ha_lost' | 'offline'): View {
-  return { ...EMPTY, title: texts.t(`title.${kind}`), reason: kind === 'loading' ? '' : texts.t(`help.${kind}`) };
+  return { ...EMPTY, scene: kind === 'offline' || kind === 'ha_lost' ? 'offline' : 'charging', title: texts.t(`title.${kind}`), reason: kind === 'loading' ? '' : texts.t(`help.${kind}`) };
 }
 
 export function modeName(texts: Texts, mode: string): string {
@@ -142,6 +147,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     },
     limit: limit && { kind: limit.kind, text: limit.text, reached: limit.reached },
     limitKnown: reader.code('session_limit_kind') !== null,
+    limitIcon: limit?.kind ?? (reader.number('vehicle_soc') === null ? 'limit' : 'soc'),
     powerW: status === 'charging' ? reader.number('power') : null,
   };
 
@@ -171,6 +177,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   view.title = said.title;
   view.reason = said.reason;
   view.tone = said.tone;
+  view.scene = scene();
   view.ticking = resumeIn > 0 || solarState === 'holding';
   return view;
 
@@ -192,16 +199,31 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     const soc = reader.number('vehicle_soc');
     if (soc !== null && (connected === true || limit?.kind === 'soc')) {
       return {
-        percent: Math.min(100, Math.max(0, soc)), mark: limit?.kind === 'soc' && limit.value <= 100 ? limit.value : null, label: t('gauge.soc'),
+        icon: 'soc', percent: Math.min(100, Math.max(0, soc)), mark: limit?.kind === 'soc' && limit.value <= 100 ? limit.value : null, label: t('gauge.soc'),
         text: limit?.kind === 'soc' ? limit.text : `${texts.number(soc)} %`,
       };
     }
     if (limit && limit.percent !== null) {
-      return { percent: limit.percent, mark: null, label: t(limit.kind === 'range' ? 'gauge.range' : 'gauge.limit'), text: limit.text };
+      return { icon: limit.kind, percent: limit.percent, mark: null, label: t(limit.kind === 'range' ? 'gauge.range' : 'gauge.limit'), text: limit.text };
     }
     const range = carRange(reader);
     return range && connected === true
-      ? { percent: null, mark: null, label: t('gauge.range'), text: `${texts.number(range.value)} ${range.unit}` } : null;
+      ? { icon: 'range', percent: null, mark: null, label: t('gauge.range'), text: `${texts.number(range.value)} ${range.unit}` } : null;
+  }
+
+  function scene(): IconName {
+    if (!live) return 'link';
+    if (status === 'fault') return 'fault';
+    if (status === 'disabled' || (mode === 'off' && status !== 'charging')) return 'off';
+    if (status === 'disconnected') return 'unplugged';
+    if (reached) return 'reached';
+    if (paused === 'user_pause' || paused === 'external') return 'paused';
+    if (resumeIn > 0 || waitsForSlot) return 'waiting';
+    if (limitedBy === 'load_shedding' && (view.allowedA !== null || gates.length > 0)) return 'shedding';
+    if (boostOn) return 'boost';
+    if (sunDecides && limitedBy === 'solar') return 'solar';
+    if (status === 'charging') return 'charging';
+    return status === 'connected' ? 'connected' : 'paused';
   }
 
   function say(): Pick<View, 'title' | 'reason' | 'tone'> {

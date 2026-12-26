@@ -31,7 +31,7 @@ For two chargers, add two cards.
 
 ## Read the card
 
-- **The colour**: green, the car is charging; blue, charging waits or is paused; orange, something limits or blocks charging; red, a problem.
+- **The colour**: green, the car is charging; blue, charging waits or is paused; orange, something limits or blocks charging; red, a problem. The large picture behind repeats the state: a crossed-out plug when no car is connected, a sun when charging on solar, a clock when charging waits.
 - **The fill** shows the car battery if Nova knows it, otherwise the progress of the charge limit. The dashed line is the battery limit that you chose.
 - **Chosen limit** is your setting. **Allowed** is what Nova permits right now, if that is less. **Measured** is what the car really takes. Example: you chose 16 A, but load shedding only allows 9.
 - **•••** opens the details: car, house, solar, schedule. A temporary current limit is set there too.

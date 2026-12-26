@@ -35,4 +35,4 @@ The card relies on `api/mqtt.md` of OpenEVSE Nova. To release, set the version i
 
 ## Licence
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE). Icons: [Material Design Icons](https://github.com/Templarian/MaterialDesign), Apache 2.0.

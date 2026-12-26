@@ -42,7 +42,13 @@ export const styles = css`
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
   .head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .icon { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; height: 44px; margin-inline-end: -10px; padding: 0 8px; border: 0; background: none; font-weight: 700; }
-  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  svg { width: 22px; height: 22px; fill: currentColor; flex: none; }
+  .label svg, .gauge svg { width: 15px; height: 15px; margin-inline-end: 4px; vertical-align: -3px; }
+  .scene { position: absolute; z-index: -1; inset: auto 14px 56px auto; width: 72px; height: 72px; opacity: .16; }
+  .scene.large { inset-block-end: 12px; width: 112px; height: 112px; opacity: .2; }
+  .readonly .scene { width: 64px; height: 64px; inset-block-end: 52px; }
+  .readonly .scene.large { width: 84px; height: 84px; inset-block-end: 12px; }
+  .scene svg { width: 100%; height: 100%; }
   h2 { font-size: clamp(22px, 7.4cqi, 28px); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; margin-bottom: 4px; overflow-wrap: anywhere; }
   .reason { font-size: 14px; font-weight: 550; line-height: 1.35; }
   .reason.wait { display: flex; gap: 8px; align-items: center; }
@@ -54,17 +60,19 @@ export const styles = css`
   .gauge span { display: block; font-size: 13px; font-weight: 500; }
 
   .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .facts div { padding: 7px 4px 7px 14px; }
+  .facts div { padding: 7px 2px 7px 12px; }
+  .facts dt { white-space: nowrap; }
   .facts div + div { border-inline-start: 1px solid var(--line); }
   .facts dd { font-size: clamp(15px, 5cqi, 18px); font-weight: 700; white-space: nowrap; }
 
   .controls { display: grid; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
   .pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-  .tile { min-height: 46px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; text-align: start; line-height: 1.25; }
+  .tile { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 4px 6px 4px 9px; border: 1px solid var(--line); border-radius: 10px; background: none; text-align: start; line-height: 1.25; }
   button.tile { border-color: var(--muted); }
-  .tile span { display: block; font-size: 13px; color: var(--muted); }
+  .tile svg { width: 20px; height: 20px; opacity: .8; }
+  .tile span { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; }
   .tile b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .action { min-height: 46px; padding: 4px 8px; border: 1px solid var(--muted); border-radius: 10px; background: none; font-weight: 650; line-height: 1.2; }
+  .action { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 4px 8px; border: 1px solid var(--muted); border-radius: 10px; background: none; font-weight: 650; line-height: 1.2; }
   .action small { display: block; font-size: 13px; font-weight: 500; }
   .action.go { border-color: transparent; background: var(--lime); color: var(--limeink); font-weight: 750; }
   .action:disabled { opacity: .6; cursor: default; }
@@ -82,6 +90,15 @@ export const styles = css`
   .fine { display: grid; grid-template-columns: 44px 1fr 44px; gap: 8px; }
   .fine .action { padding: 0; font-size: 20px; min-height: 44px; }
 
+  @container (max-width: 345px) {
+    .tile { gap: 5px; padding-inline: 7px 2px; }
+    .tile svg { width: 18px; height: 18px; }
+    .tile span { font-size: 12px; letter-spacing: -.025em; }
+  }
+  /* No room for both: the words stay. */
+  @container (max-width: 300px) {
+    .tile svg, .facts svg { display: none; }
+  }
   @container (min-width: 600px) {
     .body { flex-direction: row; min-height: 312px; }
     .body.readonly { min-height: 248px; }
@@ -97,9 +114,9 @@ export const styles = css`
   .bar h3 { font-size: 19px; line-height: 1.2; }
   .panel { display: grid; gap: 14px; padding: 8px 16px calc(18px + env(safe-area-inset-bottom)); }
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .choices button { min-height: 44px; border: 1px solid var(--muted); border-radius: 10px; background: none; font-weight: 650; }
+  .choices button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 1px solid var(--muted); border-radius: 10px; background: none; font-weight: 650; }
   .choices.list { grid-template-columns: 1fr; }
-  .choices.list button { padding: 8px 14px; text-align: start; }
+  .choices.list button { justify-content: start; gap: 14px; padding: 8px 14px; text-align: start; }
   .choices small { display: block; font-size: 13px; font-weight: 500; }
   .choices button[aria-pressed='true'] { background: var(--ink); color: var(--card-background-color, #fffefa); border-color: var(--ink); }
   .note { font-size: 14px; color: var(--muted); }

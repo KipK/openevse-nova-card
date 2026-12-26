@@ -31,6 +31,10 @@ for (const [size, width] of [['narrow', 320], ['narrow', 360], ['narrow', 412], 
       expect(new Set(heights['commands']).size, JSON.stringify(heights)).toBe(1);
       expect(new Set(heights['readonly']).size, JSON.stringify(heights)).toBe(1);
       expect(heights['readonly']![0]).toBeLessThan(heights['commands']![0]!);
+      const cut = await page.evaluate(() => [...document.querySelectorAll('openevse-nova-card')].flatMap(card =>
+        [...card.shadowRoot!.querySelectorAll('.tile span, .tile b, .facts dt, .facts dd')].filter(part => part.scrollWidth > part.clientWidth + 1)
+          .map(part => part.textContent)));
+      expect(cut).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     });
   }

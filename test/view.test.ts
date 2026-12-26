@@ -112,18 +112,18 @@ describe('old values are never shown as current', () => {
 
 describe('gauge and limits', () => {
   it.each([
-    ['battery', { percent: 64, mark: null, label: 'Batterie', text: '64 %' }],
-    ['all', { percent: 64, mark: 80, label: 'Batterie', text: '64 / 80 %' }],
-    ['energy', { percent: 64, mark: null, label: 'Limite de charge', text: '6,4 / 10 kWh' }],
+    ['battery', { icon: 'soc', percent: 64, mark: null, label: 'Batterie', text: '64 %' }],
+    ['all', { icon: 'soc', percent: 64, mark: 80, label: 'Batterie', text: '64 / 80 %' }],
+    ['energy', { icon: 'energy', percent: 64, mark: null, label: 'Limite de charge', text: '6,4 / 10 kWh' }],
     ['charging', null],
   ])('%s', async (id, gauge) => {
     expect((await (await scenario(id)).view()).gauge).toEqual(gauge);
   });
   it('shows a range without a gauge, unless a limit gives its end', async () => {
     const { charger, view } = await setup({ range: true });
-    expect((await view()).gauge).toEqual({ percent: null, mark: null, label: 'Autonomie', text: '248 km' });
+    expect((await view()).gauge).toEqual({ icon: 'range', percent: null, mark: null, label: 'Autonomie', text: '248 km' });
     charger.set({ session_limit_kind: 'range', session_limit_range: 310 });
-    expect((await view()).gauge).toEqual({ percent: 80, mark: null, label: 'Autonomie', text: '248 / 310 km' });
+    expect((await view()).gauge).toEqual({ icon: 'range', percent: 80, mark: null, label: 'Autonomie', text: '248 / 310 km' });
   });
   it('does not show the battery of a car that is not plugged in', async () => {
     expect((await (await setup({ soc: true }, { status: 'disconnected', vehicle_connected: false })).view()).gauge).toBeNull();
@@ -178,6 +178,19 @@ describe('details', () => {
     expect(rows).toMatchObject({ 'Réseau': 'renvoie 120 W', 'Batterie de la maison': 'se charge, 450 W', 'Limité par': 'Solaire', 'Limite de la voiture': '90 %' });
     expect(sections[0]!.items).toEqual(['Décalage de l’horloge de plus d’une minute', 'more_to_come']);
     expect(sections.find(section => section.title === 'Programmation')!.items).toEqual(['lun., mar., mer., jeu., ven. · 22:00 – 06:00', 'sam., dim. · 00:00 – 00:00']);
+  });
+});
+
+it('each state has its picture', async () => {
+  const scenes = Object.fromEntries(await Promise.all(scenarios.map(async ({ id, options, values, offline }) => {
+    const { charger, home, view } = await setup(options, values);
+    charger.online = !offline;
+    home.publish();
+    return [id, (await view()).scene];
+  })));
+  expect(scenes).toEqual({
+    charging: 'charging', paused: 'paused', shedding: 'shedding', schedule: 'waiting', all: 'solar', battery: 'charging', reached: 'reached', energy: 'charging',
+    boost: 'boost', refused: 'paused', fault: 'fault', link: 'link', offline: 'offline', readonly: 'charging', 'readonly-all': 'shedding', unplugged: 'unplugged',
   });
 });
 

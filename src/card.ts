@@ -3,6 +3,7 @@ import { CommandRunner, feedbackText, floor, type Command } from './commands.ts'
 import { buildDetails } from './details.ts';
 import type { Hass } from './ha.ts';
 import { isFrench, Texts } from './i18n.ts';
+import { icon, modeIcon, type IconName } from './icons.ts';
 import { Arrivals, factor, Reader, type Range } from './reader.ts';
 import { acceptsCommands, EntityTracker, isNova, MANUFACTURER, MODEL, novaDevices } from './registry.ts';
 import { styles } from './styles.ts';
@@ -23,12 +24,12 @@ const MAIN_CONTROLS = {
   pause: 'pause', stay_paused: 'pause', resume: 'resume', resume_unlimited: 'resume', normal: 'mode', stopping: 'mode',
 } as const;
 
+const MAIN_ICONS = {
+  pause: 'pause', stay_paused: 'pause', resume: 'resume', resume_unlimited: 'resume', normal: 'normal', stopping: 'stop',
+} as const;
+
 const withoutFigures = (text: string) => text.replace(/\d/g, '');
 
-const paths = {
-  more: 'M5 12h.01M12 12h.01M19 12h.01', close: 'M6 6l12 12M18 6L6 18', alert: 'M12 4L2.500 20h19zM12 10v4M12 17h.01',
-};
-const icon = (name: keyof typeof paths) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d=${paths[name]}></path></svg>`;
 const clamp = (value: number, { min, max, step }: Range) => Math.min(max, Math.max(min, Math.round(value / step) * step));
 
 export class NovaCard extends LitElement {
@@ -220,6 +221,7 @@ export class NovaCard extends LitElement {
             <div class="state ${tone} ${gauge?.percent == null ? 'plain' : ''}">
               ${gauge?.percent == null ? nothing : html`<div class="fill" style="width:${gauge.percent}%"></div>`}
               ${gauge?.mark == null ? nothing : html`<div class="mark" style="width:${gauge.mark}%"></div>`}
+              <div class="scene ${gauge ? '' : 'large'}">${icon(view.scene)}</div>
               <div class="head">
                 <span>${name}</span>
                 ${view.facts ? html`
@@ -237,13 +239,13 @@ export class NovaCard extends LitElement {
               <div class="foot">
                 ${view.powerW === null ? nothing
                   : html`<p class="power num">${texts.number(view.powerW / 1000, 1, 1)} <small>kW</small></p>`}
-                ${gauge ? html`<p class="gauge num"><span>${gauge.label}</span>${gauge.text}</p>` : nothing}
+                ${gauge ? html`<p class="gauge num"><span>${icon(gauge.icon)}${gauge.label}</span>${gauge.text}</p>` : nothing}
               </div>
             </div>
             ${view.facts ? html`
               <dl class="facts num">
                 ${(['energy', 'time', 'current'] as const).map(fact => html`
-                  <div><dt class="label">${texts.t(`fact.${fact}`)}</dt><dd>${view.facts![fact]}</dd></div>`)}
+                  <div><dt class="label">${icon(fact)}${texts.t(`fact.${fact}`)}</dt><dd>${view.facts![fact]}</dd></div>`)}
               </dl>` : nothing}
           </div>
           ${controls}
@@ -280,23 +282,23 @@ export class NovaCard extends LitElement {
     return html`<div class="controls">
       ${ampRange && this.canSetAmps ? this.renderAmps(view, ampRange) : html`<div class="pair">${this.tile(texts.t('amp.chosen'), chosen)}</div>`}
       <div class="pair">
-        ${mode ? this.tile(texts.t('tile.mode'), modeName(texts, view.mode!), 'mode') : nothing}
-        ${limit ? this.tile(texts.t('tile.limit'), view.limit?.text ?? (view.limitKnown ? texts.t('tile.none') : '—'), 'limit') : nothing}
+        ${mode ? this.tile(texts.t('tile.mode'), modeName(texts, view.mode!), { dialog: 'mode', icon: modeIcon(view.mode!) }) : nothing}
+        ${limit ? this.tile(texts.t('tile.limit'), view.limit?.text ?? (view.limitKnown ? texts.t('tile.none') : '—'), { dialog: 'limit', icon: view.limitIcon }) : nothing}
       </div>
       ${main || boost ? html`<div class="pair">
         ${main ? html`<button class="action ${view.boostFirst ? '' : 'go'}" ?disabled=${main === 'stopping' || this.runner.busy(MAIN_CONTROLS[main])}
-          @click=${() => this.onMain(main)}>${texts.t(`action.${main}`)}</button>` : nothing}
+          @click=${() => this.onMain(main)}>${icon(MAIN_ICONS[main])}<span>${texts.t(`action.${main}`)}</span></button>` : nothing}
         ${boost === 'on' ? html`<button class="action" ?disabled=${this.runner.busy('boost')}
-          @click=${() => this.send({ kind: 'stop_boost' })}>${texts.t('boost.stop')}<small>${view.boostLeft}</small></button>` : nothing}
+          @click=${() => this.send({ kind: 'stop_boost' })}>${icon('stop')}<span>${texts.t('boost.stop')}<small>${view.boostLeft}</small></span></button>` : nothing}
         ${boost === 'offer' ? html`<button class="action ${view.boostFirst ? 'go' : ''}" aria-haspopup="dialog" ?disabled=${this.runner.busy('boost')}
-          @click=${() => this.open('boost')}>${texts.t('boost.name')}</button>` : nothing}
+          @click=${() => this.open('boost')}>${icon('boost')}<span>${texts.t('boost.name')}</span></button>` : nothing}
       </div>` : nothing}
     </div>`;
   }
 
-  private tile(label: string, value: string, dialog?: Dialog): TemplateResult {
-    const content = html`<span>${label}</span><b class="num">${value}</b>`;
-    return dialog ? html`<button class="tile" aria-haspopup="dialog" @click=${() => this.open(dialog)}>${content}</button>`
+  private tile(label: string, value: string, opens?: { dialog: Dialog; icon: IconName }): TemplateResult {
+    const content = html`<div><span>${label}</span><b class="num">${value}</b></div>`;
+    return opens ? html`<button class="tile" aria-haspopup="dialog" @click=${() => this.open(opens.dialog)}>${icon(opens.icon)}${content}</button>`
       : html`<div class="tile">${content}</div>`;
   }
 
@@ -397,7 +399,7 @@ export class NovaCard extends LitElement {
     return html`<div class="choices list">
       ${view.modes.map(mode => html`<button aria-pressed=${mode === view.mode ? 'true' : 'false'} ?disabled=${this.runner.busy('mode')}
         @click=${() => mode === view.mode ? this.close() : this.send({ kind: 'mode', mode })}>
-        ${modeName(texts, mode)}<small>${texts.code('mode_help', mode) ?? ''}</small></button>`)}
+        ${icon(modeIcon(mode))}<span>${modeName(texts, mode)}<small>${texts.code('mode_help', mode) ?? ''}</small></span></button>`)}
     </div>`;
   }
 
@@ -459,7 +461,7 @@ export class NovaCard extends LitElement {
     return html`
       ${now}
       <div class="choices" role="group" aria-label=${texts.t('limit.kind')}>
-        ${kinds.map(one => html`<button aria-pressed=${one === kind ? 'true' : 'false'} @click=${() => { this.limitKind = one; }}>${texts.t(`limit.${one}`)}</button>`)}
+        ${kinds.map(one => html`<button aria-pressed=${one === kind ? 'true' : 'false'} @click=${() => { this.limitKind = one; }}>${icon(one)}${texts.t(`limit.${one}`)}</button>`)}
       </div>
       ${this.renderAmount(kind, texts.t(`limit.${kind}`), range, start, amount => limitValue(texts, kind, amount, range.unit),
         car === null || car < range.min || car > range.max ? undefined
