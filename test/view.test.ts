@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { scenarios } from '../demo/scenarios.ts';
+import { buildDetails } from '../src/details.ts';
+import { setup } from './helpers.ts';
+
+const scenario = (id: string) => {
+  const { options, values } = scenarios.find(one => one.id === id)!;
+  return setup(options, values);
+};
+const paused = { status: 'paused', charging: false, current: 0, power: 0 };
+
+describe('state line', () => {
+  it.each([
+    ['charging', 'ok', 'Charge en cours', '', 'pause'],
+    ['paused', 'info', 'Charge en pause', 'Mise en pause par l’utilisateur.', 'resume'],
+    ['shedding', 'warn', 'Charge en cours', 'Courant réduit à 9 A pour protéger la maison.', 'pause'],
+    ['all', 'ok', 'Charge en cours', 'Suit le soleil : jusqu’à 11 A.', 'pause'],
+    ['reached', 'info', 'Charge en pause', 'Arrêtée après 10 kWh, comme prévu. Débrancher enlève la limite.', 'resume_unlimited'],
+    ['boost', 'ok', 'Charge en cours', 'Boost : encore 1 h 25.', 'pause'],
+    ['fault', 'bad', 'Défaut de la borne', 'Code défaut du contrôleur : 6', null],
+    ['link', 'bad', 'Contrôleur injoignable', 'Nova ne peut ni mesurer ni piloter la charge.', null],
+    ['readonly', 'ok', 'Charge en cours', '', null],
+    ['unplugged', 'idle', 'Véhicule débranché', '', null],
+  ])('%s', async (id, tone, title, reason, main) => {
+    const view = await (await scenario(id)).view();
+    expect([view.tone, view.title, view.reason, view.main]).toEqual([tone, title, reason, main]);
+  });
+
+  it('gives no reason for a cap that takes nothing away', async () => {
+    const view = await (await setup({}, { limited_by: 'installer' })).view();
+    expect(view.reason).toBe('');
+    expect(view.allowedA).toBeNull();
+  });
+
+  it.each([
+    [{ limited_by: 'cable', permitted_current: 10 }, 'Le câble limite la charge à 10 A.'],
+    [{ limited_by: 'user', permitted_current: 8, temporary_limit: 8, temporary_limit_left: 7200 }, 'Limite temporaire de 8 A, encore 2 h.'],
+    [{ limited_by: 'new_cap', permitted_current: 8 }, 'Courant limité à 8 A.'],
+    [{ ...paused, pause_reason: 'min_off_time', resume_in: 20 }, 'Reprise dans 20 s.'],
+    [{ ...paused, pause_reason: 'gate', closed_gates: 'firmware_update' }, 'Mise à jour du firmware en cours.'],
+    [{ ...paused, pause_reason: 'gate', closed_gates: 'new_gate' }, 'La charge est actuellement bloquée.'],
+  ])('%o', async (values, reason) => {
+    expect((await (await setup({}, values)).view()).reason).toBe(reason);
+  });
+
+  it('says why load shedding pauses, and when somebody must act', async () => {
+    const values = { ...paused, pause_reason: 'gate', closed_gates: 'below_minimum', limited_by: 'load_shedding', permitted_current: 0 };
+    const { charger, view } = await setup({ shedding: true }, values);
+    expect((await view()).reason).toBe('La maison consomme trop. Reprise automatique.');
+    charger.set({ shedding_state: 'fallback', shedding_reason: 'input_stale' });
+    expect((await view()).reason).toBe('Délestage : pas de valeur récente du compteur. Reprise automatique.');
+    charger.set({ shedding_reason: 'no_source' });
+    expect((await view()).reason).toBe('Délestage : aucune valeur du compteur configurée. À corriger dans les réglages de Nova.');
+    expect((await view()).main).toBeNull();
+  });
+
+  it('waits for the sun with Boost first', async () => {
+    const { charger, view } = await setup({ solar: true }, { ...paused, charging_mode: 'solar', pause_reason: 'gate', closed_gates: 'below_minimum',
+      limited_by: 'solar', permitted_current: 0, solar_state: 'waiting' });
+    const waiting = await view();
+    expect(waiting.reason).toBe('Démarre seul avec assez de soleil. Boost charge tout de suite.');
+    expect([waiting.main, waiting.boost, waiting.boostFirst]).toEqual(['stay_paused', 'offer', true]);
+    charger.set({ solar_state: 'no_data', solar_reason: 'input_stale' });
+    expect((await view()).reason).toBe('Charge solaire : pas de valeur récente du compteur.');
+  });
+
+  it('gives the hour of the next slot in the time zone of Home Assistant', async () => {
+    const now = Date.parse('2026-12-23T17:00:20Z');
+    const { charger, view } = await setup({ schedule: true }, { ...paused, charging_mode: 'scheduled', pause_reason: 'gate', closed_gates: 'schedule', schedule_next_change: 14340 });
+    expect((await view(now)).reason).toBe('La charge commencera à 22:00. Boost charge tout de suite.');
+    charger.set({ schedule_slots: '6 08:00-10:00', schedule_next_change: 2 * 86400 + 14 * 3600 });
+    expect((await view(now)).reason).toBe('La charge commencera samedi à 08:00. Boost charge tout de suite.');
+    charger.set({ schedule_in_slot: null, schedule_next_change: null });
+    expect((await view(now)).reason).toBe('La borne ne connaît pas encore l’heure. Boost charge tout de suite.');
+  });
+});
+
+describe('mode is not state', () => {
+  it('keeps the mode during a fault, and trusts status rather than charge_enabled', async () => {
+    const view = await (await setup({}, { ...paused, status: 'fault', charging_mode: 'normal', charge_enabled: true })).view();
+    expect(view.mode).toBe('normal');
+    expect(view.tone).toBe('bad');
+    expect([view.main, view.ampRange, view.modes]).toEqual([null, null, []]);
+  });
+  it('off stops a charge, then offers Normal', async () => {
+    const { charger, view } = await setup({}, { charging_mode: 'off', charge_enabled: false });
+    expect((await view()).main).toBe('stopping');
+    charger.set({ ...paused, pause_reason: 'mode_off' });
+    expect(await view()).toMatchObject({ title: 'Charge arrêtée', main: 'normal' });
+  });
+});
+
+describe('old values are never shown as current', () => {
+  it('offline shows no figure and no control', async () => {
+    const { home, charger, view } = await setup({ soc: true });
+    charger.online = false;
+    home.publish();
+    expect(await view()).toMatchObject({ title: 'Borne hors ligne', facts: null, gauge: null, powerW: null, main: null, mode: null, ampRange: null });
+  });
+  it('unknown reads as a dash', async () => {
+    const view = await (await setup({}, { power: null, current: null, session_energy: null })).view();
+    expect(view.facts).toEqual({ energy: '—', time: '1 h 42', current: '—' });
+    expect(view.powerW).toBeNull();
+  });
+  it('without entities, says what to check', async () => {
+    const { home, charger, view } = await setup();
+    home.chargers = home.chargers.filter(one => one !== charger);
+    home.publish();
+    expect((await view()).title).toBe('Aucune donnée');
+  });
+});
+
+describe('gauge and limits', () => {
+  it.each([
+    ['battery', { percent: 64, mark: null, label: 'Batterie', text: '64 %' }],
+    ['all', { percent: 64, mark: 80, label: 'Batterie', text: '64 / 80 %' }],
+    ['energy', { percent: 64, mark: null, label: 'Limite de charge', text: '6,4 / 10 kWh' }],
+    ['charging', null],
+  ])('%s', async (id, gauge) => {
+    expect((await (await scenario(id)).view()).gauge).toEqual(gauge);
+  });
+  it('shows a range without a gauge, unless a limit gives its end', async () => {
+    const { charger, view } = await setup({ range: true });
+    expect((await view()).gauge).toEqual({ percent: null, mark: null, label: 'Autonomie', text: '248 km' });
+    charger.set({ session_limit_kind: 'range', session_limit_range: 310 });
+    expect((await view()).gauge).toEqual({ percent: 80, mark: null, label: 'Autonomie', text: '248 / 310 km' });
+  });
+  it('does not show the battery of a car that is not plugged in', async () => {
+    expect((await (await setup({ soc: true }, { status: 'disconnected', vehicle_connected: false })).view()).gauge).toBeNull();
+  });
+  it('offers a limit of the car only with its value', async () => {
+    const { charger, view } = await setup({ soc: true, range: true });
+    expect((await view()).limitKinds).toEqual(['energy', 'time', 'soc', 'range']);
+    charger.set({ vehicle_soc: null });
+    expect((await view()).limitKinds).toEqual(['energy', 'time', 'range']);
+  });
+  it('a limit almost reached does not read as reached', async () => {
+    expect((await (await setup({}, { session_limit_kind: 'energy', session_limit_energy: 10, session_limit_energy_used: 9.99 })).view()).limit!.text).toBe('9,9 / 10 kWh');
+  });
+  it('a limit without a value can still be removed', async () => {
+    const view = await (await setup({ range: true }, { session_limit_kind: 'range', session_limit_range: null })).view();
+    expect([view.limit!.text, view.canClearLimit]).toEqual(['—', true]);
+  });
+  it('says that the car must send a new value', async () => {
+    expect((await (await setup({ soc: true }, { vehicle_soc: 85, session_limit_kind: 'soc', session_limit_soc: 80 })).view()).reason)
+      .toBe('Attend une nouvelle valeur de la voiture.');
+  });
+});
+
+describe('read-only and settings', () => {
+  it('has no control at all without commands', async () => {
+    const view = await (await scenario('readonly-all')).view();
+    expect([view.ampRange, view.modes, view.limitKinds, view.canClearLimit, view.canSetTemporary, view.main, view.boost]).toEqual([null, [], [], false, false, null, null]);
+  });
+  it('has no slider under 6 A of installer maximum', async () => {
+    const view = await (await setup({ maxA: 5 }, { current_limit: 5, permitted_current: 5 })).view();
+    expect([view.ampRange, view.canSetTemporary, view.main]).toEqual([null, false, 'pause']);
+  });
+  it('offers Boost only where there is something to pass over', async () => {
+    const { charger, view } = await setup({ solar: true });
+    expect((await view()).boost).toBeNull();
+    charger.set({ charging_mode: 'solar' });
+    expect((await view()).boost).toBe('offer');
+    charger.set({ boost: true, boost_time: null });
+    expect(await view()).toMatchObject({ boost: 'on', boostLeft: 'jusqu’au débranchement' });
+  });
+});
+
+describe('details', () => {
+  it('has no row for a function that is not in use, and translates every code', async () => {
+    const plain = await setup();
+    const titles = buildDetails(await plain.read(), plain.texts).map(section => section.title);
+    expect(titles).toEqual(['Charge', 'Borne']);
+    const full = await scenario('all');
+    full.charger.set({ warnings: 'clock_jump,more_to_come' });
+    const sections = buildDetails(await full.read(), full.texts);
+    const rows = Object.fromEntries(sections.flatMap(section => section.rows));
+    expect(rows).toMatchObject({ 'Réseau': 'renvoie 120 W', 'Batterie de la maison': 'se charge, 450 W', 'Limité par': 'Solaire', 'Limite de la voiture': '90 %' });
+    expect(sections[0]!.items).toEqual(['Décalage de l’horloge de plus d’une minute', 'more_to_come']);
+    expect(sections.find(section => section.title === 'Programmation')!.items).toEqual(['lun., mar., mer., jeu., ven. · 22:00 – 06:00', 'sam., dim. · 00:00 – 00:00']);
+  });
+});

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenEVSE Nova Card demo</title>
+<style>
+:root { --primary-text-color: #212121; --secondary-text-color: #5e5e5e; --divider-color: #e0e0e0; --card-background-color: #fff; background: #f2f2f2; color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
+:root.dark { color-scheme: dark; --primary-text-color: #e1e1e1; --secondary-text-color: #a8a8a8; --divider-color: #3a3a3a; --card-background-color: #1c1c1c; background: #111; }
+body { margin: 0; padding: 16px; }
+form { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+select { font: inherit; min-height: 40px; }
+main { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); align-items: start; }
+main.wide { grid-template-columns: minmax(0, 760px); }
+section { display: grid; gap: 10px; min-width: 0; }
+h1 { font-size: 15px; margin: 0; }
+</style>
+</head>
+<body>
+<form>
+<select name="size" aria-label="Width"><option value="narrow">Mobile</option><option value="wide">Large</option></select>
+<select name="theme" aria-label="Theme"><option value="light">Clair</option><option value="dark">Sombre</option></select>
+<select name="language" aria-label="Language"><option value="fr">Français</option><option value="en">English</option></select>
+</form>
+<main></main>
+<script type="module" src="build/main.js"></script>
+</body>
+</html>
