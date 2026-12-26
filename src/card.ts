@@ -227,7 +227,8 @@ export class NovaCard extends LitElement {
               ${gauge?.mark == null ? nothing : html`<div class="mark" style="width:${gauge.mark}%"></div>`}
               <div class="scene ${gauge ? '' : 'large'}">${icon(view.scene)}</div>
               <div class="head">
-                <span>${name}</span>
+                <span class="logo" aria-hidden="true">N</span>
+                <span class="name">${name}</span>
                 ${view.plugged === null ? nothing : html`<span class="plug ${view.plugged ? '' : 'out'}">
                   ${icon(view.plugged ? 'plugged' : 'unplugged')}${texts.t(view.plugged ? 'plug.in' : 'plug.out')}</span>`}
                 ${view.facts ? html`

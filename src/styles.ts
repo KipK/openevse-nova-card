@@ -39,9 +39,11 @@ export const styles = css`
   .fill, .mark { position: absolute; inset: 0 auto 0 0; z-index: -1; }
   .fill { background: var(--fill); }
   .mark { border-inline-end: 2px dashed currentColor; opacity: .75; inset-block-end: 62px; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
-  .head span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .plug { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-inline-end: auto; padding: 2px 10px 2px 7px; border: 1.5px solid currentColor; border-radius: 99px; font-size: 13px; font-weight: 650; }
+  .head { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .head .icon { margin-inline-start: auto; }
+  .logo { flex: none; width: 24px; border-radius: 6px; background: var(--limeink); color: var(--lime); font-size: 16px; font-weight: 850; line-height: 24px; text-align: center; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plug { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 7px; border: 1.5px solid currentColor; border-radius: 99px; font-size: 13px; font-weight: 650; }
   .plug.out { border-style: dashed; font-weight: 500; }
   .plug svg { width: 16px; height: 16px; }
   .icon { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; height: 44px; margin-inline-end: -10px; padding: 0 8px; border: 0; background: none; font-weight: 700; }
@@ -94,6 +96,8 @@ export const styles = css`
   .fine .action { padding: 0; font-size: 20px; min-height: 44px; }
 
   @container (max-width: 345px) {
+    .head { gap: 5px; }
+    .plug { gap: 4px; padding-inline: 5px 7px; }
     .tile { gap: 5px; padding-inline: 7px 2px; }
     .tile svg { width: 18px; height: 18px; }
     .tile span { font-size: 12px; letter-spacing: -.025em; }

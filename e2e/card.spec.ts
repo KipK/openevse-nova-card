@@ -56,6 +56,8 @@ test('keeps its height through a pause, a refusal, a fault and a loss of power',
   expect(await height(card)).toBe(before);
   await page.evaluate(() => { homes[0]!.chargers[0]!.online = false; homes[0]!.publish(); });
   await expect(card.locator('h2')).toHaveText('Borne hors ligne');
+  // The mark of Nova stays beside the name, with nothing else on the line.
+  expect((await card.locator('.name').boundingBox())!.x - (await card.locator('.logo').boundingBox())!.x).toBeLessThan(40);
   await expect(card.getByRole('button')).toHaveCount(0);
   expect(await height(card)).toBe(before);
 });
