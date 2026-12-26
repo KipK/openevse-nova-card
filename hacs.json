@@ -1,0 +1,5 @@
+{
+  "name": "OpenEVSE Nova Card",
+  "filename": "openevse-nova-card.js",
+  "homeassistant": "2026.11.0"
+}
