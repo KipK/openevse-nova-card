@@ -60,7 +60,9 @@ The tile shows what is in force: "80 % · 8 A" means stop at 80% and current low
 
 **The battery or the range is missing.** Nova must receive them first: see [vehicle data](https://github.com/KipK/openevse-nova/blob/main/docs/en/vehicle.md). Without them, the matching limits are not offered.
 
-**Boost is not offered.** It only exists in Solar and Scheduled modes.
+**"Present your badge to charge".** Your charger asks for a badge: present it to the charger. The card cannot replace it ([help](https://github.com/KipK/openevse-nova/blob/main/docs/en/badges.md)).
+
+**Boost is not offered.** It only exists in Solar and Scheduled modes, and not while the charger waits for a badge.
 
 **I cannot change the schedule slots.** They are set in Nova.
 

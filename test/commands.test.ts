@@ -102,6 +102,7 @@ describe('what goes wrong', () => {
   it.each([
     ['busy', {}, 'La borne est occupée. Réessayez.'],
     ['gate_closed', { gates: ['heartbeat_unavailable'] }, 'Charge bloquée : Signal de surveillance du contrôleur indisponible.'],
+    ['gate_closed', { gates: ['rfid'] }, 'Charge bloquée : Badge requis.'],
     ['vehicle_value_unavailable', {}, 'La valeur de la voiture n’est plus disponible.'],
     ['clock_not_set', {}, 'La borne ne connaît pas encore l’heure.'],
     ['soc_out_of_range', {}, 'Valeur refusée : hors des limites de la borne.'],

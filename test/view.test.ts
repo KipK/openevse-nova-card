@@ -22,6 +22,9 @@ describe('state line', () => {
     ['link', 'bad', 'Contrôleur injoignable', 'Nova ne peut ni mesurer ni piloter la charge.', null],
     ['readonly', 'ok', 'Charge en cours', '', null],
     ['unplugged', 'idle', 'Véhicule débranché', '', null],
+    ['badge', 'warn', 'Charge en pause', 'Présentez votre badge pour charger.', null],
+    ['badge-unplugged', 'idle', 'Véhicule débranché', '', null],
+    ['short', 'ok', 'Charge en cours', 'Charge courte au branchement, à 8 A maximum.', 'pause'],
   ])('%s', async (id, tone, title, reason, main) => {
     const view = await (await scenario(id)).view();
     expect([view.tone, view.title, view.reason, view.main]).toEqual([tone, title, reason, main]);
@@ -42,6 +45,43 @@ describe('state line', () => {
     [{ ...paused, pause_reason: 'gate', closed_gates: 'new_gate' }, 'La charge est actuellement bloquée.'],
   ])('%o', async (values, reason) => {
     expect((await (await setup({}, values)).view()).reason).toBe(reason);
+  });
+
+  it('never offers Boost for a badge, and keeps a resume that the installer may allow', async () => {
+    const { charger, view } = await setup({ solar: true }, { ...paused, charging_mode: 'solar', solar_state: 'waiting', limited_by: 'solar', permitted_current: 0,
+      pause_reason: 'gate', closed_gates: 'below_minimum,rfid', charge_enabled: false });
+    expect(await view()).toMatchObject({ main: null, boost: null, reason: 'Présentez votre badge pour charger.' });
+    charger.set({ closed_gates: 'below_minimum', charge_enabled: true });
+    expect(await view()).toMatchObject({ main: 'stay_paused', boost: 'offer' });
+    charger.set({ closed_gates: 'rfid', charge_enabled: false, pause_reason: 'user_pause' });
+    expect(await view()).toMatchObject({ main: 'resume', boost: null, reason: 'Présentez votre badge pour charger.' });
+  });
+
+  it('asks for no badge without a car, and still says what else blocks', async () => {
+    const { charger, view } = await setup({}, { ...paused, vehicle_connected: false, pause_reason: 'gate', closed_gates: 'rfid', charge_enabled: false });
+    expect(await view()).toMatchObject({ reason: '', tone: 'info' });
+    charger.set({ closed_gates: 'heartbeat_unavailable,rfid' });
+    expect(await view()).toMatchObject({ reason: 'Signal de surveillance du contrôleur indisponible.', tone: 'warn' });
+  });
+
+  const short = 'Charge courte au branchement, à 8 A maximum.';
+  it.each<[string, Options, Values, boolean]>([
+    ['solar, the sun does not decide', { solar: true }, { charging_mode: 'solar' }, true],
+    ['solar, the sun decides', { solar: true }, { charging_mode: 'solar', solar_state: 'following', limited_by: 'solar' }, false],
+    ['Boost', { solar: true }, { charging_mode: 'solar', boost: true, boost_time: 60 }, false],
+    ['solar turned off in Nova', {}, { charging_mode: 'solar' }, false],
+    ['outside a slot', { schedule: true }, { charging_mode: 'scheduled' }, true],
+    ['outside a slot, at a known 6 A of load shedding', { schedule: true, shedding: true }, { charging_mode: 'scheduled', limited_by: 'load_shedding', permitted_current: 6 }, true],
+    ['time not known', { schedule: true }, { charging_mode: 'scheduled', schedule_in_slot: null }, true],
+    ['in a slot', { schedule: true }, { charging_mode: 'scheduled', schedule_in_slot: true }, false],
+    ['in a slot, goal reached', { schedule: true }, { charging_mode: 'scheduled', schedule_in_slot: true, schedule_goal_reached: true }, true],
+    ['outside a slot, the sun decides', { schedule: true, solar: true }, { charging_mode: 'scheduled', solar_state: 'following', limited_by: 'solar' }, false],
+    ['more than 8 A', { schedule: true }, { charging_mode: 'scheduled', permitted_current: 16 }, false],
+    ['mode Normal', {}, {}, false],
+    ['not charging', { schedule: true }, { ...paused, charging_mode: 'scheduled' }, false],
+  ])('short charge at plug-in: %s', async (_, options, values, expected) => {
+    const { view } = await setup(options, { limited_by: 'user', permitted_current: 8, ...values });
+    expect((await view()).reason === short).toBe(expected);
   });
 
   it('says why load shedding pauses, and when somebody must act', async () => {
@@ -191,7 +231,7 @@ it('each state has its picture', async () => {
   })));
   expect(scenes).toEqual({
     charging: 'charging', paused: 'paused', shedding: 'shedding', schedule: 'waiting', all: 'solar', battery: 'charging', reached: 'reached', energy: 'charging',
-    boost: 'boost', refused: 'paused', fault: 'fault', link: 'link', offline: 'offline', readonly: 'charging', 'readonly-all': 'shedding', 'readonly-limits': 'charging', limits: 'charging', 'solar-unplugged': 'unplugged', unplugged: 'unplugged',
+    boost: 'boost', badge: 'paused', 'badge-unplugged': 'unplugged', short: 'charging', refused: 'paused', fault: 'fault', link: 'link', offline: 'offline', readonly: 'charging', 'readonly-all': 'shedding', 'readonly-limits': 'charging', limits: 'charging', 'solar-unplugged': 'unplugged', unplugged: 'unplugged',
   });
 });
 

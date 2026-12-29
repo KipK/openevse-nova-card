@@ -56,6 +56,7 @@ All pictures show made-up values.
   </tr>
   <tr>
     <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/state-solar-unplugged.png" alt="Solar mode, no car: blue, crossed-out plug, the badge says Unplugged" width="250"><br>Solar mode, no car</td>
+    <td align="center" valign="top"><img src="https://raw.githubusercontent.com/KipK/openevse-nova-card/main/docs/images/state-badge.png" alt="Waiting for a badge: orange, pause sign" width="250"><br>Waiting for a badge</td>
   </tr>
 </table>
 

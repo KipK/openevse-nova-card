@@ -51,6 +51,7 @@ export const LIMIT_KEYS = {
   energy: 'session_limit_energy', time: 'session_limit_time', soc: 'session_limit_soc', range: 'session_limit_range',
 } as const;
 const MIN_CHARGE_A = 6;
+const SHORT_CHARGE_A = 8;
 const NEEDS_INSTALLER = ['no_source', 'input_missing', 'settings_unreadable'];
 
 const EMPTY: View = {
@@ -136,6 +137,11 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   const waitsForSun = sunDecides && connected === true && limitedBy === 'solar'
     && permitted !== null && permitted < MIN_CHARGE_A && onlyGate('below_minimum');
   const waitsForSlot = connected === true && gates.length > 0 && onlyGate('schedule');
+  const needsBadge = gates.includes('rfid');
+  // Nova does not name the short charge at plug-in: it charges where only the sun or a slot could start one, and neither decides.
+  const shortCharge = status === 'charging' && !boostOn && permitted !== null && permitted <= SHORT_CHARGE_A
+    && (mode === 'solar' ? solarState === 'off' : mode === 'scheduled' && reader.has('schedule_slots') && (solarState === null || solarState === 'off')
+      && (reader.flag('schedule_in_slot') !== true || reader.flag('schedule_goal_reached') === true));
   const resumeIn = reader.left('resume_in') ?? 0;
   const warnings = reader.list('warnings');
 
@@ -167,7 +173,8 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     if (view.modes.length === 0 && view.main === 'normal') view.main = null;
     if (boostOn) {
       if (reader.writable('stop_boost', 'button')) view.boost = 'on';
-    } else if ((mode === 'solar' || mode === 'scheduled') && status !== 'disabled' && reader.range('boost_time') !== null) {
+    // A Boost never stands for a badge; a resume does, if the installer allowed it.
+    } else if ((mode === 'solar' || mode === 'scheduled') && status !== 'disabled' && !needsBadge && reader.range('boost_time') !== null) {
       view.boost = 'offer';
       view.boostFirst = view.main === 'stay_paused' && resumeIn === 0;
     }
@@ -276,13 +283,16 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   /** One sentence, the most useful first, and whether something is in the way. */
   function why(): [string, boolean?] {
     const current = permitted === null ? '—' : texts.amps(permitted);
+    // One tap also ends a pause or a reached limit. Without a car, nobody waits for a badge.
+    if (needsBadge && connected !== false) return [t('reason.badge'), true];
     if (limit && reached) return [t(limit.kind === 'soc' || limit.kind === 'range' ? 'reason.limit_at' : 'reason.limit_after', { value: limit.target })];
     if (paused === 'user_pause' || paused === 'external') return [t(`reason.${paused}`)];
     if (paused === 'resuming') return [t('reason.resuming')];
     if (resumeIn > 0) return [t('reason.resumes_in', { time: texts.left(resumeIn) })];
     // What only an option can explain comes before the option itself.
-    const other = gates.find(gate => !['below_minimum', 'schedule', 'mode_off', 'session_limit'].includes(gate));
+    const other = gates.find(gate => !['below_minimum', 'schedule', 'mode_off', 'session_limit', 'rfid'].includes(gate));
     if (other) return [texts.code('gate', other)?.concat('.') ?? t('reason.blocked'), true];
+    if (shortCharge) return [t('reason.short_charge')];
     if (limitedBy === 'load_shedding' && (view.allowedA !== null || gates.length)) return shedding(current);
     const planned = schedule();
     if (planned) return planned;
@@ -290,7 +300,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     if (mode === 'solar' && solarState === null) return [t('reason.solar_off'), true];
     if (paused === 'min_off_time') return [t('reason.min_off_time')];
     if (gates.includes('below_minimum')) return [`${t('gate.below_minimum')}.`, true];
-    if (paused === 'gate') return [t('reason.blocked'), true];
+    if (paused === 'gate' && !needsBadge) return [t('reason.blocked'), true];
     if (temporary > 0 && limitedBy === 'user' && (permitted === null || temporary <= permitted + 0.01)) {
       const left = reader.left('temporary_limit_left');
       return [left === null ? t('reason.limited', { current }) : t('reason.temporary', { current: texts.amps(temporary), time: texts.left(left) })];

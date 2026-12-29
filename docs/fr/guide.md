@@ -60,7 +60,9 @@ La case montre ce qui est en place : « 80 % · 8 A » veut dire arrêt à 80 % 
 
 **La batterie ou l’autonomie manque.** Nova doit d’abord les recevoir : voyez [les données du véhicule](https://github.com/KipK/openevse-nova/blob/main/docs/fr/vehicle.md). Sans elles, les limites correspondantes ne sont pas proposées.
 
-**Boost n’est pas proposé.** Il n’existe qu’en mode Solaire ou Programmé.
+**« Présentez votre badge pour charger ».** Votre borne demande un badge : présentez-le devant elle. La carte ne peut pas le remplacer ([aide](https://github.com/KipK/openevse-nova/blob/main/docs/fr/badges.md)).
+
+**Boost n’est pas proposé.** Il n’existe qu’en mode Solaire ou Programmé, et pas tant que la borne attend un badge.
 
 **Je ne peux pas modifier les plages horaires.** Elles se règlent dans Nova.
 

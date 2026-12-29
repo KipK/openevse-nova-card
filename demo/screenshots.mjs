@@ -28,7 +28,7 @@ async function shoot(name, scenario, { theme = 'light', size = 'narrow', languag
 const jobs = [
   ['card-en', 'all'], ['card-fr', 'all', { language: 'fr' }], ['card-dark', 'all', { theme: 'dark' }],
   ['wide-light', 'all', { size: 'wide' }], ['wide-dark', 'all', { size: 'wide', theme: 'dark' }],
-  ...['unplugged', 'charging', 'schedule', 'shedding', 'paused', 'boost', 'reached', 'fault', 'offline', 'readonly', 'solar-unplugged'].map(id => [`state-${id}`, id]),
+  ...['unplugged', 'charging', 'schedule', 'badge', 'shedding', 'paused', 'boost', 'reached', 'fault', 'offline', 'readonly', 'solar-unplugged'].map(id => [`state-${id}`, id]),
   ['window-mode', 'all', { open: /^Mode/ }], ['window-limit', 'all', { open: /^Limits/ }], ['window-current', 'limits', { open: /^Limits/, then: /^Lower the current/ }], ['window-details', 'all', { open: 'Details', width: 1100, height: 620 }],
 ];
 try {
