@@ -18,7 +18,7 @@ async function start(options: Options = {}, values: Values = {}) {
   const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   return { ...base, runner, send, text, wait };
 }
-const all: Options = { solar: true, soc: true, range: true };
+const all: Options = { solar: true, soc: true, range: true, badge: true };
 
 describe('what is sent', () => {
   it.each<[Command, string, string, Record<string, unknown> | undefined]>([
@@ -48,6 +48,7 @@ describe('what is sent', () => {
     [{ kind: 'clear_limit' }, { session_limit_kind: 'time', session_limit_time: 60 }],
     [{ kind: 'clear_temporary' }, { temporary_limit: 8, temporary_limit_left: 600 }],
     [{ kind: 'resume' }, { status: 'paused', pause_reason: 'user_pause', charge_enabled: false }],
+    [{ kind: 'resume' }, { status: 'paused', pause_reason: 'gate', closed_gates: 'rfid', charge_enabled: false, remote_start: true }],
   ])('%o ends', async (command, values) => {
     const { home, runner, send, wait } = await start(all, values);
     await send(command);

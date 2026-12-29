@@ -23,6 +23,9 @@ describe('state line', () => {
     ['readonly', 'ok', 'Charge en cours', '', null],
     ['unplugged', 'idle', 'Véhicule débranché', '', null],
     ['badge', 'warn', 'Charge en pause', 'Présentez votre badge pour charger.', null],
+    ['badge-free', 'warn', 'Charge en pause', 'Présentez votre badge pour charger.', 'badge_free'],
+    ['badge-limit', 'warn', 'Charge en pause', 'Présentez votre badge pour charger.', 'badge_free_unlimited'],
+    ['badge-reader', 'warn', 'Charge en pause', 'Le lecteur de badge ne répond pas.', null],
     ['badge-unplugged', 'idle', 'Véhicule débranché', '', null],
     ['short', 'ok', 'Charge en cours', 'Charge courte au branchement, à 8 A maximum.', 'pause'],
   ])('%s', async (id, tone, title, reason, main) => {
@@ -47,7 +50,7 @@ describe('state line', () => {
     expect((await (await setup({}, values)).view()).reason).toBe(reason);
   });
 
-  it('never offers Boost for a badge, and keeps a resume that the installer may allow', async () => {
+  it('of an older Nova: never offers Boost for a badge, and keeps a resume that the installer may allow', async () => {
     const { charger, view } = await setup({ solar: true }, { ...paused, charging_mode: 'solar', solar_state: 'waiting', limited_by: 'solar', permitted_current: 0,
       pause_reason: 'gate', closed_gates: 'below_minimum,rfid', charge_enabled: false });
     expect(await view()).toMatchObject({ main: null, boost: null, reason: 'Présentez votre badge pour charger.' });
@@ -55,6 +58,44 @@ describe('state line', () => {
     expect(await view()).toMatchObject({ main: 'stay_paused', boost: 'offer' });
     charger.set({ closed_gates: 'rfid', charge_enabled: false, pause_reason: 'user_pause' });
     expect(await view()).toMatchObject({ main: 'resume', boost: null, reason: 'Présentez votre badge pour charger.' });
+  });
+
+  const solarWait = { charging_mode: 'solar', solar_state: 'waiting', limited_by: 'solar', permitted_current: 0, closed_gates: 'below_minimum,rfid' };
+  it.each<[string, Options, Values, string | null]>([
+    ['allowed', {}, {}, 'badge_free'],
+    ['not allowed', {}, { remote_start: false }, null],
+    ['not allowed, after a pause', {}, { remote_start: false, pause_reason: 'user_pause' }, null],
+    ['after a pause', {}, { pause_reason: 'user_pause' }, 'badge_free'],
+    ['just after an unknown badge', {}, { rfid: 'unknown_badge' }, 'badge_free'],
+    ['with a reached limit', {}, { session_limit_kind: 'energy', session_limit_energy: 10, session_limit_reached: true, closed_gates: 'session_limit,rfid' }, 'badge_free_unlimited'],
+    ['no car', {}, { vehicle_connected: false }, null],
+    ['car not known', {}, { vehicle_connected: null }, null],
+    ['reader failed', {}, { rfid: 'reader_error' }, null],
+    ['settings damaged', {}, { rfid: 'settings_error' }, null],
+    ['state not received yet', {}, { rfid: null }, null],
+    ['mode Off', {}, { charging_mode: 'off', closed_gates: 'mode_off,rfid' }, 'normal'],
+    ['waiting for the sun', { solar: true }, solarWait, 'badge_free'],
+    ['waiting for the sun, no room in the house', { solar: true, shedding: true }, { ...solarWait, shedding_current: 0 }, null],
+    ['no room in the house', { shedding: true }, { limited_by: 'load_shedding', permitted_current: 0, shedding_current: 0, closed_gates: 'below_minimum,rfid' }, null],
+    ['waiting for a slot', { schedule: true }, { charging_mode: 'scheduled', closed_gates: 'schedule,rfid' }, 'badge_free'],
+    ['commands not accepted', { commands: false }, {}, null],
+    ['badge accepted', {}, { status: 'charging', rfid: 'granted', closed_gates: 'none', pause_reason: 'none', charge_enabled: true }, 'pause'],
+  ])('start without a badge: %s', async (_, options, values, main) => {
+    const { view } = await setup({ badge: true, ...options }, { ...paused, pause_reason: 'gate', closed_gates: 'rfid', charge_enabled: false, remote_start: true, ...values });
+    const shown = await view();
+    expect(shown.main).toBe(main);
+    if (values['rfid'] !== 'granted') expect(shown.boost).toBeNull();
+  });
+
+  it.each([
+    ['unknown_badge', 'Badge inconnu.'],
+    ['reader_error', 'Le lecteur de badge ne répond pas.'],
+    ['settings_error', 'Réglages des badges abîmés : à corriger dans Nova.'],
+  ])('says %s, also without a car', async (rfid, reason) => {
+    const { charger, view } = await setup({ badge: true }, { ...paused, pause_reason: 'gate', closed_gates: 'rfid', charge_enabled: false, rfid });
+    expect(await view()).toMatchObject({ reason, tone: 'warn' });
+    charger.set({ status: 'disconnected', vehicle_connected: false });
+    expect(await view()).toMatchObject({ reason, tone: 'warn' });
   });
 
   it('asks for no badge without a car, and still says what else blocks', async () => {
@@ -231,7 +272,7 @@ it('each state has its picture', async () => {
   })));
   expect(scenes).toEqual({
     charging: 'charging', paused: 'paused', shedding: 'shedding', schedule: 'waiting', all: 'solar', battery: 'charging', reached: 'reached', energy: 'charging',
-    boost: 'boost', badge: 'paused', 'badge-unplugged': 'unplugged', short: 'charging', refused: 'paused', fault: 'fault', link: 'link', offline: 'offline', readonly: 'charging', 'readonly-all': 'shedding', 'readonly-limits': 'charging', limits: 'charging', 'solar-unplugged': 'unplugged', unplugged: 'unplugged',
+    boost: 'boost', badge: 'paused', 'badge-free': 'paused', 'badge-limit': 'reached', 'badge-reader': 'paused', 'badge-unplugged': 'unplugged', short: 'charging', refused: 'paused', fault: 'fault', link: 'link', offline: 'offline', readonly: 'charging', 'readonly-all': 'shedding', 'readonly-limits': 'charging', limits: 'charging', 'solar-unplugged': 'unplugged', unplugged: 'unplugged',
   });
 });
 

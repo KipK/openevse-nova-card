@@ -6,7 +6,7 @@ import { nextChange, parseSlots } from './schedule.ts';
 
 export type Tone = 'ok' | 'info' | 'warn' | 'bad' | 'idle';
 export type LimitKind = 'energy' | 'time' | 'soc' | 'range';
-export type MainAction = 'pause' | 'resume' | 'resume_unlimited' | 'stay_paused' | 'normal';
+export type MainAction = 'pause' | 'resume' | 'resume_unlimited' | 'stay_paused' | 'normal' | 'badge_free' | 'badge_free_unlimited';
 
 export interface View {
   /** The large picture of the state. */
@@ -138,6 +138,8 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     && permitted !== null && permitted < MIN_CHARGE_A && onlyGate('below_minimum');
   const waitsForSlot = connected === true && gates.length > 0 && onlyGate('schedule');
   const needsBadge = gates.includes('rfid');
+  /** Null from an older Nova, which does not say it. */
+  const badge = reader.code('rfid');
   // Nova does not name the short charge at plug-in: it charges where only the sun or a slot could start one, and neither decides.
   const shortCharge = status === 'charging' && !boostOn && permitted !== null && permitted <= SHORT_CHARGE_A
     && (mode === 'solar' ? solarState === 'off' : mode === 'scheduled' && reader.has('schedule_slots') && (solarState === null || solarState === 'off')
@@ -222,11 +224,22 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   function mainAction(): View['main'] {
     if (mode === 'off') return status === 'charging' ? 'stopping' : 'normal';
     if (status === 'disabled') return null;
+    // Before the pause and the waits: nothing else starts without a badge. An older Nova does not say whether a resume stands for one.
+    if (needsBadge && reader.has('rfid')) return badgeFreeStart();
     if (paused === 'external' || paused === 'user_pause') return 'resume';
     // Before the waits: the resume ends the limit.
     if (reached) return 'resume_unlimited';
     if (paused === 'gate' || paused === 'min_off_time') return resumeIn > 0 || waitsForSun || waitsForSlot ? 'stay_paused' : null;
     return connected === true && reader.flag('charge_enabled') === true ? 'pause' : null;
+  }
+
+  /** As the web page of Nova: allowed by the installer, for a car that is there, with a reader that works. */
+  function badgeFreeStart(): View['main'] {
+    // Refused while something other than the sun leaves less than 6 A.
+    const capped = gates.includes('below_minimum') && (limitedBy !== 'solar' || (reader.number('shedding_current') ?? MIN_CHARGE_A) < MIN_CHARGE_A);
+    const readerWorks = badge === 'waiting' || badge === 'unknown_badge';
+    if (reader.flag('remote_start') !== true || connected !== true || capped || !readerWorks) return null;
+    return reached ? 'badge_free_unlimited' : 'badge_free';
   }
 
   function gauge(): View['gauge'] {
@@ -283,6 +296,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   /** One sentence, the most useful first, and whether something is in the way. */
   function why(): [string, boolean?] {
     const current = permitted === null ? '—' : texts.amps(permitted);
+    if (needsBadge && (badge === 'unknown_badge' || badge === 'reader_error' || badge === 'settings_error')) return [t(`reason.${badge}`), true];
     // One tap also ends a pause or a reached limit. Without a car, nobody waits for a badge.
     if (needsBadge && connected !== false) return [t('reason.badge'), true];
     if (limit && reached) return [t(limit.kind === 'soc' || limit.kind === 'range' ? 'reason.limit_at' : 'reason.limit_after', { value: limit.target })];

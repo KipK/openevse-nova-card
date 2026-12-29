@@ -3,7 +3,7 @@ import type { Hass, HassDevice, HassEntity, RegistryDisplayEntry } from '../src/
 
 export type Values = Record<string, string | number | boolean | null>;
 export interface Options {
-  commands?: boolean; solar?: boolean; shedding?: boolean; schedule?: boolean;
+  commands?: boolean; solar?: boolean; shedding?: boolean; schedule?: boolean; badge?: boolean;
   soc?: boolean; range?: boolean; carTime?: boolean; carLimit?: boolean; rangeUnit?: 'km' | 'mi'; maxA?: number;
 }
 
@@ -15,7 +15,7 @@ const UNITS: Record<string, string> = {
   shedding_power_limit: 'W', grid_power: 'W', schedule_goal: 'kWh', schedule_next_change: 's', vehicle_soc: '%', vehicle_charge_time_left: 's',
   vehicle_charge_limit: '%', session_limit_soc: '%',
 };
-const BINARY = new Set(['charging', 'problem', 'vehicle_connected', 'boost', 'session_limit_reached', 'schedule_in_slot', 'schedule_goal_reached']);
+const BINARY = new Set(['charging', 'problem', 'vehicle_connected', 'boost', 'session_limit_reached', 'schedule_in_slot', 'schedule_goal_reached', 'remote_start']);
 
 const BASE: Values = {
   status: 'charging', charging: true, problem: false, vehicle_connected: true, pause_reason: 'none', resume_in: 0, closed_gates: 'none',
@@ -30,6 +30,7 @@ const GROUPS: Record<string, Values> = {
   shedding: { shedding_state: 'active', shedding_reason: 'none', shedding_current: 32, shedding_power_limit: 9000 },
   schedule: { schedule_in_slot: false, schedule_goal_reached: false, schedule_goal: 0, schedule_next_change: 4 * 3600, schedule_slots: '1234567 22:00-06:00' },
   soc: { vehicle_soc: 64, session_limit_soc: 0 }, range: { vehicle_range: 248, session_limit_range: 0 },
+  badge: { rfid: 'waiting', remote_start: false },
   carTime: { vehicle_charge_time_left: 5400 }, carLimit: { vehicle_charge_limit: 90 },
 };
 const COMMANDS = ['boost_until_unplugged', 'stop_boost', 'clear_session_limit', 'temporary_limit_command', 'command_refused'];
@@ -118,6 +119,10 @@ export class FakeCharger {
         }
         const left = Math.ceil(30 - (Date.now() - this.pausedAt) / 1000);
         if (left > 0) return this.refuse(topic, 'too_soon', { retry_after_s: left });
+        if (this.options.badge && String(v['closed_gates']).includes('rfid')) {
+          if (!v['remote_start']) return this.refuse(topic, 'gate_closed', { gates: ['rfid'] });
+          v['rfid'] = 'granted';
+        }
         return this.set({ ...run, ...(v['session_limit_reached'] ? { session_limit_kind: 'none', session_limit_reached: false } : {}) });
       }
       case 'charging_mode': return this.set({ charging_mode: String(data['option']), charge_enabled: data['option'] !== 'off',

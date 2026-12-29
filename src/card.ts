@@ -22,11 +22,13 @@ type Dialog = 'mode' | 'boost' | 'limits' | 'details';
 type LimitTab = 'stop' | 'slow';
 
 const MAIN_CONTROLS = {
-  pause: 'pause', stay_paused: 'pause', resume: 'resume', resume_unlimited: 'resume', normal: 'mode', stopping: 'mode',
+  pause: 'pause', stay_paused: 'pause', resume: 'resume', resume_unlimited: 'resume', badge_free: 'resume', badge_free_unlimited: 'resume',
+  normal: 'mode', stopping: 'mode',
 } as const;
 
 const MAIN_ICONS = {
-  pause: 'pause', stay_paused: 'pause', resume: 'resume', resume_unlimited: 'resume', normal: 'normal', stopping: 'stop',
+  pause: 'pause', stay_paused: 'pause', resume: 'resume', resume_unlimited: 'resume', badge_free: 'resume', badge_free_unlimited: 'resume',
+  normal: 'normal', stopping: 'stop',
 } as const;
 
 const withoutFigures = (text: string) => text.replace(/\d/g, '');

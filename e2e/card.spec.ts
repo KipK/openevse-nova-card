@@ -84,6 +84,22 @@ test('the current limit goes out once, when the slider is released', async ({ pa
   await expect(card.locator('.top b')).toHaveText('8 A');
 });
 
+test('starts without a badge, and says when the installer no longer allows it', async ({ page }) => {
+  const card = await open(page, 'badge-free');
+  const before = await height(card);
+  const start = card.getByRole('button', { name: 'Démarrer sans badge' });
+  // The option is turned off after the card showed the button.
+  await page.evaluate(() => { homes[0]!.chargers[0]!.next = { reason: 'gate_closed', extra: { gates: ['rfid'] } }; });
+  await start.click();
+  await expect(card.locator('.reason')).toHaveText('Charge bloquée : Badge requis.');
+  expect(await height(card)).toBe(before);
+  await start.click();
+  await expect(card.locator('h2')).toHaveText('Charge en cours');
+  expect(await calls(page)).toEqual([['turn_on', {}], ['turn_on', {}]]);
+  await expect(card.getByRole('button', { name: 'Mettre en pause' })).toBeVisible();
+  expect(await height(card)).toBe(before);
+});
+
 for (const [name, lose] of [
   ['offline', () => { homes[0]!.chargers[0]!.online = false; homes[0]!.publish(); }],
   ['a fault', () => { homes[0]!.chargers[0]!.set({ status: 'fault' }); }],

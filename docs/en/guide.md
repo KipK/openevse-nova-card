@@ -60,7 +60,11 @@ The tile shows what is in force: "80 % · 8 A" means stop at 80% and current low
 
 **The battery or the range is missing.** Nova must receive them first: see [vehicle data](https://github.com/KipK/openevse-nova/blob/main/docs/en/vehicle.md). Without them, the matching limits are not offered.
 
-**"Present your badge to charge".** Your charger asks for a badge: present it to the charger. The card cannot replace it ([help](https://github.com/KipK/openevse-nova/blob/main/docs/en/badges.md)).
+**"Present your badge to charge".** Your charger asks for a badge: present it to the charger.
+
+**I want to start without a badge from the card.** In Nova, allow the [start without a badge](https://github.com/KipK/openevse-nova/blob/main/docs/en/badges.md#start-without-a-badge). With a car plugged in, the card then shows **Start without badge**. Your version of Nova must pass on this permission: if the button is missing, update the charger.
+
+**"The badge reader does not respond".** No new charge can start, not even without a badge: see [the help of Nova](https://github.com/KipK/openevse-nova/blob/main/docs/en/badges.md).
 
 **Boost is not offered.** It only exists in Solar and Scheduled modes, and not while the charger waits for a badge.
 

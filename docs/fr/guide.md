@@ -60,7 +60,11 @@ La case montre ce qui est en place : « 80 % · 8 A » veut dire arrêt à 80 % 
 
 **La batterie ou l’autonomie manque.** Nova doit d’abord les recevoir : voyez [les données du véhicule](https://github.com/KipK/openevse-nova/blob/main/docs/fr/vehicle.md). Sans elles, les limites correspondantes ne sont pas proposées.
 
-**« Présentez votre badge pour charger ».** Votre borne demande un badge : présentez-le devant elle. La carte ne peut pas le remplacer ([aide](https://github.com/KipK/openevse-nova/blob/main/docs/fr/badges.md)).
+**« Présentez votre badge pour charger ».** Votre borne demande un badge : présentez-le devant elle.
+
+**Je veux démarrer sans badge depuis la carte.** Dans Nova, autorisez le [démarrage sans badge](https://github.com/KipK/openevse-nova/blob/main/docs/fr/badges.md#démarrer-sans-badge). Voiture branchée, la carte affiche alors **Démarrer sans badge**. Il faut une version de Nova qui transmet cette autorisation : sinon, mettez la borne à jour.
+
+**« Le lecteur de badge ne répond pas ».** Aucune nouvelle charge ne peut démarrer, même sans badge : voyez [l’aide de Nova](https://github.com/KipK/openevse-nova/blob/main/docs/fr/badges.md).
 
 **Boost n’est pas proposé.** Il n’existe qu’en mode Solaire ou Programmé, et pas tant que la borne attend un badge.
 
