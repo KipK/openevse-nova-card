@@ -39,8 +39,9 @@ export class Texts {
     return Object.hasOwn(this.texts, key) ? this.texts[key as Key] : null;
   }
 
-  number(value: number, digits = 0, minDigits = 0): string {
-    const options = { maximumFractionDigits: digits, minimumFractionDigits: minDigits, useGrouping: this.grouping };
+  /** Without a decimal when the figure is whole. */
+  number(value: number, digits = 0): string {
+    const options = { maximumFractionDigits: digits, useGrouping: this.grouping };
     try {
       return new Intl.NumberFormat(this.numberLocale, options).format(value);
     } catch {
@@ -53,11 +54,11 @@ export class Texts {
   }
 
   energy(value: number): string {
-    return `${this.number(value, 1, 1)} kWh`;
+    return `${this.number(value, 1)} kWh`;
   }
 
   power(watts: number): string {
-    return Math.abs(watts) < 1000 ? `${this.number(watts)} W` : `${this.number(watts / 1000, 1, 1)} kW`;
+    return Math.abs(watts) < 1000 ? `${this.number(watts)} W` : `${this.number(watts / 1000, 1)} kW`;
   }
 
   /** "45 min", "2 h", "1 h 05", cut to the minute. */

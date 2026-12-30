@@ -246,14 +246,13 @@ export class NovaCard extends LitElement {
                   : reason ? html`<p class="reason">${reason}</p>` : nothing}
               </div>
               <div class="foot">
-                ${view.powerW === null ? nothing
-                  : html`<p class="power num">${texts.number(view.powerW / 1000, 1, 1)} <small>kW</small></p>`}
+                ${this.renderPower(view)}
                 ${gauge ? html`<p class="gauge num"><span>${icon(gauge.icon)}${gauge.label}</span>${gauge.text}</p>` : nothing}
               </div>
             </div>
             ${view.facts ? html`
               <dl class="facts num">
-                ${(['energy', 'time', 'current'] as const).map(fact => html`
+                ${(['energy', 'time'] as const).map(fact => html`
                   <div><dt class="label">${icon(fact)}${texts.t(`fact.${fact}`)}</dt><dd>${view.facts![fact]}</dd></div>`)}
               </dl>` : nothing}
           </div>
@@ -268,6 +267,16 @@ export class NovaCard extends LitElement {
             <div class="panel">${dialog}</div>
           </dialog>` : nothing}
       </ha-card>`;
+  }
+
+  /** The power, and under it the measured current. "kW" says the first on screen. */
+  private renderPower({ powerW, currentA }: View): TemplateResult | typeof nothing {
+    const { texts } = this;
+    if (powerW === null && currentA === null) return nothing;
+    const current = currentA === null ? nothing : html`<span class="sr">${texts.t('detail.current')} </span>${texts.amps(currentA)}`;
+    return html`<p class="power num">
+      <span class="sr">${texts.t('detail.power')} </span>${powerW === null ? '—' : texts.number(powerW / 1000, 1)} <small>kW</small>
+      <span class="amps">${current}</span></p>`;
   }
 
   private alerts(count: number): string {

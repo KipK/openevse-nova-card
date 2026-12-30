@@ -118,7 +118,6 @@ export const fr: Record<Key, string> = {
   'help.stalled': 'Nova n’a pas l’état du contrôleur de charge.',
   'fact.energy': 'Énergie',
   'fact.time': 'Durée',
-  'fact.current': 'Mesuré',
   'gauge.soc': 'Batterie',
   'gauge.range': 'Autonomie',
   'gauge.limit': 'Limite de charge',

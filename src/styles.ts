@@ -24,7 +24,7 @@ export const styles = css`
   .num { font-variant-numeric: tabular-nums; }
   .label { font-size: 13px; color: var(--muted); }
 
-  .body { display: flex; flex-direction: column; min-height: 480px; }
+  .body { display: flex; flex-direction: column; min-height: 484px; }
   .body.readonly { min-height: 370px; }
   .left { flex: 1; display: flex; flex-direction: column; }
 
@@ -38,7 +38,7 @@ export const styles = css`
   .state.plain.idle { background: var(--rest); }
   .fill, .mark { position: absolute; inset: 0 auto 0 0; z-index: -1; }
   .fill { background: var(--fill); }
-  .mark { border-inline-end: 2px dashed currentColor; opacity: .75; inset-block-end: 62px; }
+  .mark { border-inline-end: 2px dashed currentColor; opacity: .75; inset-block-end: 76px; }
   .head { display: flex; align-items: center; gap: 8px; min-height: 44px; }
   .head .icon { margin-inline-start: auto; }
   .logo { flex: none; width: 24px; border-radius: 6px; background: var(--limeink); color: var(--lime); font-size: 16px; font-weight: 850; line-height: 24px; text-align: center; }
@@ -58,13 +58,15 @@ export const styles = css`
   .reason { font-size: 14px; font-weight: 550; line-height: 1.35; }
   .reason.wait { display: flex; gap: 8px; align-items: center; }
   .spin { width: 16px; height: 16px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; flex: none; }
-  .foot { margin-top: auto; padding-top: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px 8px; }
+  .foot { margin-top: auto; min-height: 64px; padding-top: 4px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px 8px; }
   .power { font-size: 40px; font-weight: 750; line-height: 1; letter-spacing: -.03em; }
   .power small { font-size: 18px; letter-spacing: 0; }
+  /* Its line stays while the current is not known: the power does not move. */
+  .power .amps { display: block; min-height: 1.15em; font-size: 17px; font-weight: 650; line-height: 1.15; letter-spacing: 0; }
   .gauge { margin-inline-start: auto; text-align: end; font-size: 18px; font-weight: 700; line-height: 1.2; }
   .gauge span { display: block; font-size: 13px; font-weight: 500; }
 
-  .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .facts div { padding: 7px 2px 7px 12px; }
   .facts dt { white-space: nowrap; }
   .facts div + div { border-inline-start: 1px solid var(--line); }
@@ -109,7 +111,7 @@ export const styles = css`
   }
   @container (min-width: 600px) {
     .body { flex-direction: row; min-height: 312px; }
-    .body.readonly { min-height: 248px; }
+    .body.readonly { min-height: 256px; }
     .left { flex: 0 0 46%; }
     .left.alone { flex: 1; }
     .controls { flex: 1; align-content: space-between; border-top: 0; border-inline-start: 1px solid var(--line); }

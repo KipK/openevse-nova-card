@@ -1,6 +1,6 @@
 /** Material Design Icons (Apache-2.0), the set of Home Assistant. They are in the card, so it draws them at once. */
 import {
-  mdiAlertOctagonOutline, mdiAlertOutline, mdiBatteryCharging60, mdiCalendarClock, mdiCarElectric, mdiClockOutline, mdiClose, mdiCurrentAc,
+  mdiAlertOctagonOutline, mdiAlertOutline, mdiBatteryCharging60, mdiCalendarClock, mdiCarElectric, mdiClockOutline, mdiClose,
   mdiDotsHorizontal, mdiEvStation, mdiFlagCheckered, mdiHomeLightningBoltOutline, mdiLanDisconnect, mdiLightningBolt, mdiMapMarkerDistance,
   mdiPause, mdiPauseCircleOutline, mdiPlay, mdiPower, mdiPowerPlug, mdiPowerPlugOffOutline, mdiRocketLaunch, mdiStop, mdiTimerOutline, mdiTimerSand,
   mdiWhiteBalanceSunny, mdiWifiOff,
@@ -12,7 +12,7 @@ const PATHS = {
   charging: mdiEvStation, connected: mdiCarElectric, unplugged: mdiPowerPlugOffOutline, paused: mdiPauseCircleOutline, waiting: mdiClockOutline,
   reached: mdiFlagCheckered, shedding: mdiHomeLightningBoltOutline, fault: mdiAlertOctagonOutline, link: mdiLanDisconnect, offline: mdiWifiOff,
   normal: mdiLightningBolt, off: mdiPower, solar: mdiWhiteBalanceSunny, scheduled: mdiCalendarClock, boost: mdiRocketLaunch,
-  energy: mdiLightningBolt, time: mdiTimerOutline, current: mdiCurrentAc, soc: mdiBatteryCharging60, range: mdiMapMarkerDistance, limit: mdiFlagCheckered,
+  energy: mdiLightningBolt, time: mdiTimerOutline, soc: mdiBatteryCharging60, range: mdiMapMarkerDistance, limit: mdiFlagCheckered,
   slow: mdiTimerSand, plugged: mdiPowerPlug,
   pause: mdiPause, resume: mdiPlay, stop: mdiStop,
 } as const;

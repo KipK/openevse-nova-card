@@ -9,13 +9,13 @@ export interface Section { title: string; rows: [label: string, value: string][]
 export function buildDetails(reader: Reader, texts: Texts): Section[] {
   const t = texts.t.bind(texts);
   /** Unknown reads as a dash. */
-  const row = (key: string, label: string, format: (value: number) => string): [string, string][] => {
+  const row = (key: string, label: string, format: (value: number) => string, value = reader.number(key)): [string, string][] => {
     if (!reader.has(key)) return [];
-    const value = reader.number(key);
     return [[label, value === null ? '—' : format(value)]];
   };
   /** Unknown gives no row: the installer may not have set this value. */
-  const optional = (key: string, label: string, format: (value: number) => string) => reader.number(key) === null ? [] : row(key, label, format);
+  const optional = (key: string, label: string, format: (value: number) => string, value = reader.number(key)) =>
+    value === null ? [] : row(key, label, format, value);
   const coded = (key: string, label: string, prefix: string): [string, string][] => {
     const code = reader.code(key);
     return code === null ? [] : [[label, texts.code(prefix, code) ?? code]];
@@ -35,8 +35,8 @@ export function buildDetails(reader: Reader, texts: Texts): Section[] {
     title: t('detail.charge'),
     rows: [
       ...row('power', t('detail.power'), value => texts.power(value)),
-      ...row('current', t('detail.current'), value => `${texts.number(value, 1, 1)} A`),
-      ...row('permitted_current', t('detail.permitted'), amps),
+      ...row('current', t('detail.current'), amps),
+      ...row('permitted_current', t('detail.permitted'), amps, reader.wholeAmps('permitted_current')),
       ...coded('limited_by', t('detail.limited_by'), 'cap'),
       ...row('current_limit', t('amp.chosen'), amps),
       ...(temporary > 0 ? [[t('detail.temporary'), temporaryLeft === null ? texts.amps(temporary)
@@ -65,12 +65,12 @@ export function buildDetails(reader: Reader, texts: Texts): Section[] {
       ...row('grid_power', t('detail.grid'), value => t(value < 0 ? 'detail.to_grid' : 'detail.from_grid', { value: texts.power(Math.abs(value)) })),
       ...coded('solar_state', t('detail.solar'), 'solar_state'),
       ...optional('solar_power', t('detail.solar_power'), value => texts.power(value)),
-      ...optional('solar_current', t('detail.solar_current'), amps),
+      ...optional('solar_current', t('detail.solar_current'), amps, reader.wholeAmps('solar_current')),
       ...optional('battery_power', t('detail.battery_power'), value =>
         t(value < 0 ? 'detail.charging' : 'detail.supplying', { value: texts.power(Math.abs(value)) })),
       ...(shedding === null ? [] : [[t('detail.shedding'), shedding === 'fallback'
         ? texts.code('why', sheddingReason ?? '') ?? t('why.unknown') : shedding === 'active' ? t('detail.shedding_active') : shedding] as [string, string]]),
-      ...optional('shedding_current', t('detail.shedding_current'), amps),
+      ...optional('shedding_current', t('detail.shedding_current'), amps, reader.wholeAmps('shedding_current')),
       ...optional('shedding_power_limit', t('detail.shedding_limit'), value => texts.power(value)),
     ],
   });

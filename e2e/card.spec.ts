@@ -62,6 +62,25 @@ test('keeps its height through a pause, a refusal, a fault and a loss of power',
   expect(await height(card)).toBe(before);
 });
 
+test('the current stands under the power, which stays in place without it', async ({ page }) => {
+  const card = await open(page, 'charging');
+  const power = card.locator('.power');
+  await expect(power).toContainText('3,8 kW');
+  await expect(power.locator('.amps')).toContainText('15,8 A');
+  // "kW" says what the figure is: the word is for screen readers only.
+  await expect(card.locator('.facts dt')).toHaveText(['Énergie', 'Durée']);
+  expect((await power.locator('.sr').first().boundingBox())!.width).toBeLessThanOrEqual(1);
+  expect((await power.locator('.amps').boundingBox())!.y).toBeGreaterThan((await power.locator('small').boundingBox())!.y);
+  const places = async () => [await height(card), (await power.locator('small').boundingBox())!.y];
+  const before = await places();
+  await page.evaluate(() => homes[0]!.chargers[0]!.set({ current: null }));
+  await expect(power.locator('.amps')).toHaveText('');
+  expect(await places()).toEqual(before);
+  await page.evaluate(() => homes[0]!.chargers[0]!.set({ status: 'paused', current: 0, power: 0 }));
+  await expect(power).toHaveCount(0);
+  expect(await height(card)).toBe(before[0]);
+});
+
 test('the current limit goes out once, when the slider is released', async ({ page }) => {
   const card = await open(page, 'charging');
   const slider = card.getByRole('slider');
@@ -256,7 +275,7 @@ test('a card moved on the page goes on', async ({ page }) => {
   const card = await open(page, 'charging');
   await card.evaluate(element => { const parent = element.parentElement!; element.remove(); parent.append(element); });
   await page.evaluate(() => homes[0]!.chargers[0]!.set({ power: 1000 }));
-  await expect(card.locator('.power')).toContainText('1,0');
+  await expect(card.locator('.power')).toContainText('1 kW');
 });
 
 test('says when the page lost Home Assistant, and when no charger is chosen', async ({ page }) => {

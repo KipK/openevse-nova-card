@@ -116,7 +116,6 @@ export const en = {
   'help.stalled': 'Nova does not have the state of the charging controller.',
   'fact.energy': 'Energy',
   'fact.time': 'Time',
-  'fact.current': 'Measured',
   'gauge.soc': 'Battery',
   'gauge.range': 'Range',
   'gauge.limit': 'Charge limit',

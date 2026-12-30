@@ -181,8 +181,8 @@ describe('old values are never shown as current', () => {
   });
   it('unknown reads as a dash', async () => {
     const view = await (await setup({}, { power: null, current: null, session_energy: null })).view();
-    expect(view.facts).toEqual({ energy: '—', time: '1 h 42', current: '—' });
-    expect(view.powerW).toBeNull();
+    expect(view.facts).toEqual({ energy: '—', time: '1 h 42' });
+    expect([view.powerW, view.currentA]).toEqual([null, null]);
   });
   it('without entities, says what to check', async () => {
     const { home, charger, view } = await setup();
@@ -303,4 +303,31 @@ it.each(['normal', 'solar', 'scheduled', 'off'])('shows that no car is plugged i
   charger.online = false;
   home.publish();
   expect((await view()).plugged).toBeNull();
+});
+
+describe('figures', () => {
+  it.each<[string, Options, Values, number | null]>([
+    ['charging', {}, {}, 15.8],
+    ['with a battery level', { soc: true }, {}, 15.8],
+    ['not known', {}, { current: null }, null],
+    ['not charging', {}, paused, null],
+  ])('the current with the power: %s', async (_, options, values, current) => {
+    expect((await (await setup(options, values)).view()).currentA).toBe(current);
+  });
+
+  it('cuts a current that Nova allows to whole amperes, as the controller takes it', async () => {
+    const decimals = 19.921;
+    const { texts, read, view } = await setup({ solar: true, shedding: true }, { current_limit: 24, permitted_current: decimals,
+      limited_by: 'cable', solar_current: decimals, shedding_current: decimals });
+    expect(await view()).toMatchObject({ allowedA: 19, reason: 'Le câble limite la charge à 19 A.' });
+    const rows = Object.fromEntries(buildDetails(await read(), texts).flatMap(section => section.rows).map(([label, value]) => [label, plain(value)]));
+    expect(rows).toMatchObject({ 'Courant autorisé': '19 A', 'Courant autorisé par le soleil': '19 A', 'Courant autorisé par le délestage': '19 A' });
+  });
+
+  it('shows one decimal at most, and none for a whole figure', async () => {
+    const { texts, read, view } = await setup({}, { current: 16.04, power: 7286, session_energy: 7.857, total_energy: 1200, temperature: 31.25 });
+    expect((await view()).facts!.energy).toBe('7,9 kWh');
+    const rows = Object.fromEntries(buildDetails(await read(), texts).flatMap(section => section.rows).map(([label, value]) => [label, plain(value)]));
+    expect(rows).toMatchObject({ 'Puissance': '7,3 kW', 'Courant mesuré': '16 A', 'Énergie totale': '1 200 kWh', 'Température': '31,3 °C' });
+  });
 });

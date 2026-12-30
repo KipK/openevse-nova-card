@@ -18,8 +18,10 @@ export interface View {
   plugged: boolean | null;
   /** W, while the car takes power. */
   powerW: number | null;
+  /** A measured, while the car takes power. */
+  currentA: number | null;
   gauge: { icon: IconName; percent: number | null; mark: number | null; label: string; text: string } | null;
-  facts: { energy: string; time: string; current: string } | null;
+  facts: { energy: string; time: string } | null;
   chosenA: number | null;
   /** A, when lower than the chosen limit. */
   allowedA: number | null;
@@ -56,7 +58,7 @@ const NEEDS_INSTALLER = ['no_source', 'input_missing', 'settings_unreadable'];
 
 const EMPTY: View = {
   scene: 'charging',
-  tone: 'idle', title: '', reason: '', plugged: null, powerW: null, gauge: null, facts: null, chosenA: null, allowedA: null, ampRange: null,
+  tone: 'idle', title: '', reason: '', plugged: null, powerW: null, currentA: null, gauge: null, facts: null, chosenA: null, allowedA: null, ampRange: null,
   mode: null, modes: [], limit: null, slow: null, limitsText: '', limitsIcon: 'limit', limitKinds: [], canClearLimit: false, canSlow: false,
   main: null, boost: null, boostLeft: '', boostFirst: false, alerts: 0, ticking: false,
 };
@@ -120,7 +122,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   const paused = reader.code('pause_reason');
   const gates = reader.list('closed_gates');
   const limitedBy = reader.code('limited_by');
-  const permitted = reader.number('permitted_current');
+  const permitted = reader.wholeAmps('permitted_current');
   const connected = reader.flag('vehicle_connected');
   const boostOn = reader.flag('boost') === true;
   const limit = limitInForce(reader, texts);
@@ -156,12 +158,12 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     facts: {
       energy: known(reader.number('session_energy'), value => texts.energy(value)),
       time: known(reader.number('session_charge_time'), value => texts.duration(value)),
-      current: known(reader.number('current'), value => `${texts.number(value, 1, 1)} A`),
     },
     plugged: live ? connected : null,
     limit: limit && { kind: limit.kind, target: limit.target, text: limit.text, reached: limit.reached },
     slow: temporary > 0 ? slowed() : null,
     powerW: status === 'charging' ? reader.number('power') : null,
+    currentA: status === 'charging' ? reader.number('current') : null,
   };
 
   if (controls) {
@@ -236,7 +238,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
   /** As the web page of Nova: allowed by the installer, for a car that is there, with a reader that works. */
   function badgeFreeStart(): View['main'] {
     // Refused while something other than the sun leaves less than 6 A.
-    const capped = gates.includes('below_minimum') && (limitedBy !== 'solar' || (reader.number('shedding_current') ?? MIN_CHARGE_A) < MIN_CHARGE_A);
+    const capped = gates.includes('below_minimum') && (limitedBy !== 'solar' || (reader.wholeAmps('shedding_current') ?? MIN_CHARGE_A) < MIN_CHARGE_A);
     const readerWorks = badge === 'waiting' || badge === 'unknown_badge';
     if (reader.flag('remote_start') !== true || connected !== true || capped || !readerWorks) return null;
     return reached ? 'badge_free_unlimited' : 'badge_free';
@@ -315,7 +317,7 @@ export function buildView(reader: Reader, texts: Texts, nowMs: number, timeZone?
     if (paused === 'min_off_time') return [t('reason.min_off_time')];
     if (gates.includes('below_minimum')) return [`${t('gate.below_minimum')}.`, true];
     if (paused === 'gate' && !needsBadge) return [t('reason.blocked'), true];
-    if (temporary > 0 && limitedBy === 'user' && (permitted === null || temporary <= permitted + 0.01)) {
+    if (temporary > 0 && limitedBy === 'user' && (permitted === null || Math.floor(temporary) <= permitted)) {
       const left = reader.left('temporary_limit_left');
       return [left === null ? t('reason.limited', { current }) : t('reason.temporary', { current: texts.amps(temporary), time: texts.left(left) })];
     }

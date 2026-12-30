@@ -89,6 +89,15 @@ export class Reader {
     return entity && value !== null ? value * factor(unitOf(entity)) : null;
   }
 
+  /**
+   * A current that Nova allows, in whole amperes as the controller takes it. Older firmware publishes decimals: cut them,
+   * not to show more than the controller gives.
+   */
+  wholeAmps(key: string): number | null {
+    const value = this.number(key);
+    return value === null ? null : Math.floor(value + 1e-6);
+  }
+
   /** As the entity shows it, in its own unit. */
   shown(key: string): number | null {
     return finite(this.code(key));
