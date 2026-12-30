@@ -24,8 +24,8 @@ export const styles = css`
   .num { font-variant-numeric: tabular-nums; }
   .label { font-size: 13px; color: var(--muted); }
 
-  .body { display: flex; flex-direction: column; min-height: 484px; }
-  .body.readonly { min-height: 370px; }
+  .body { display: flex; flex-direction: column; min-height: 490px; }
+  .body.readonly { min-height: 376px; }
   .left { flex: 1; display: flex; flex-direction: column; }
 
   .state { position: relative; isolation: isolate; flex: 1; display: flex; flex-direction: column; padding: 4px 14px 12px; background: var(--rest); }
@@ -38,7 +38,7 @@ export const styles = css`
   .state.plain.idle { background: var(--rest); }
   .fill, .mark { position: absolute; inset: 0 auto 0 0; z-index: -1; }
   .fill { background: var(--fill); }
-  .mark { border-inline-end: 2px dashed currentColor; opacity: .75; inset-block-end: 76px; }
+  .mark { border-inline-end: 2px dashed currentColor; opacity: .75; inset-block-end: 82px; }
   .head { display: flex; align-items: center; gap: 8px; min-height: 44px; }
   .head .icon { margin-inline-start: auto; }
   .logo { flex: none; width: 24px; border-radius: 6px; background: var(--limeink); color: var(--lime); font-size: 16px; font-weight: 850; line-height: 24px; text-align: center; }
@@ -58,11 +58,11 @@ export const styles = css`
   .reason { font-size: 14px; font-weight: 550; line-height: 1.35; }
   .reason.wait { display: flex; gap: 8px; align-items: center; }
   .spin { width: 16px; height: 16px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; flex: none; }
-  .foot { margin-top: auto; min-height: 64px; padding-top: 4px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px 8px; }
+  .foot { margin-top: auto; min-height: 70px; padding-top: 4px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px 8px; }
   .power { font-size: 40px; font-weight: 750; line-height: 1; letter-spacing: -.03em; }
   .power small { font-size: 18px; letter-spacing: 0; }
   /* Its line stays while the current is not known: the power does not move. */
-  .power .amps { display: block; min-height: 1.15em; font-size: 17px; font-weight: 650; line-height: 1.15; letter-spacing: 0; }
+  .power .amps { display: block; margin-top: 6px; min-height: 1.15em; font-size: 17px; font-weight: 650; line-height: 1.15; letter-spacing: 0; }
   .gauge { margin-inline-start: auto; text-align: end; font-size: 18px; font-weight: 700; line-height: 1.2; }
   .gauge span { display: block; font-size: 13px; font-weight: 500; }
 
@@ -111,7 +111,7 @@ export const styles = css`
   }
   @container (min-width: 600px) {
     .body { flex-direction: row; min-height: 312px; }
-    .body.readonly { min-height: 256px; }
+    .body.readonly { min-height: 262px; }
     .left { flex: 0 0 46%; }
     .left.alone { flex: 1; }
     .controls { flex: 1; align-content: space-between; border-top: 0; border-inline-start: 1px solid var(--line); }
